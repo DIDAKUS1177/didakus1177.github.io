@@ -194,7 +194,8 @@ const EXPERIENCE = [
     bullets: [
       'Desarrollo en PHP y SQL Server del sistema de declaración del impuesto de Industria y Comercio (ICA), retención y autorretención para las alcaldías de Paipa, Guateque, Macanal y Sutatenza, con formularios en PDF firmados.',
       'Pagos en línea con Wompi y PSE, pago manual con cálculo de intereses, recaudo por documento y módulo de informes.',
-      'Portal del impuesto predial de Paipa en producción: liquidación, pago por PSE y paz y salvo oficial con firma.',
+      'Portal de pago del impuesto predial para Paipa, Guateque, Sutatenza, La Capilla y Santa Rosa de Viterbo: consulta, factura con código de barras, pago por PSE en cuatro municipios y paz y salvo oficial con firma en Paipa.',
+      'Mantengo y amplío el sistema con el que esas cinco alcaldías liquidan y recaudan el predial (Laravel y SQL Server): informes en Excel y PDF, roles y permisos, y carga de resoluciones catastrales del IGAC.',
     ],
     en: {
       title: 'PHP Software Developer (contractor)',
@@ -202,7 +203,8 @@ const EXPERIENCE = [
       bullets: [
         'PHP and SQL Server development of the municipal business tax (ICA), withholding and self-withholding filing system for the municipalities of Paipa, Guateque, Macanal and Sutatenza, with signed PDF forms.',
         'Online payments with Wompi and PSE, manual payment with interest calculation, collection by document and a reporting module.',
-        'Paipa property tax portal in production: assessment, PSE payment and an official signed clearance certificate.',
+        'Property tax payment portal for Paipa, Guateque, Sutatenza, La Capilla and Santa Rosa de Viterbo: property lookup, barcoded invoices, PSE payments in four municipalities and an official signed clearance certificate in Paipa.',
+        'I maintain and extend the system those five municipalities use to assess and collect property tax (Laravel and SQL Server): Excel and PDF reports, roles and permissions, and loading of IGAC cadastral resolutions.',
       ],
     },
   },
@@ -234,17 +236,17 @@ const EXPERIENCE = [
     org: 'BUSINESS AND HUMAN RIGHTS (BHR)',
     period: 'Proyecto',
     bullets: [
-      'Creación de software a medida para la digitalización de formularios y procesos de recolección de información en campo.',
-      'Automatización de la recopilación y regeneración de reportes, reduciendo significativamente los tiempos de procesamiento manual y errores operativos.',
-      'Implementación de sistemas de análisis de datos para la interpretación masiva de encuestas y métricas de impacto social y empresarial.',
+      'Plataforma de evaluación de debida diligencia para proveedores de café (React, Express, PostgreSQL y Google Cloud). Amplié su Maturity Assessment de derechos humanos para incluir la debida diligencia ambiental.',
+      'Encuestas a trabajadores del café en México (Chiapas y Veracruz) y Colombia (Huila y Risaralda). Para México hice la app de campo sin internet, el manual de encuestadores y el tablero de control de calidad.',
+      'Country Risk Compass: dashboards de riesgo país en derechos humanos con 194 países, 16 indicadores e informes en PDF a la medida.',
     ],
     en: {
       title: 'Software Developer and Data Analyst',
       period: 'Project-based',
       bullets: [
-        'Custom software to digitize forms and field data collection.',
-        'Automated data collection and report regeneration, significantly reducing manual processing time and operational errors.',
-        'Data analysis systems for large-scale interpretation of surveys and social and business impact metrics.',
+        'Due diligence assessment platform for coffee suppliers (React, Express, PostgreSQL and Google Cloud). I extended its human rights Maturity Assessment to cover environmental due diligence.',
+        'Surveys of coffee workers in Mexico (Chiapas and Veracruz) and Colombia (Huila and Risaralda). For Mexico I built the offline field app, the enumerator manual and the quality-control dashboard.',
+        'Country Risk Compass: human rights country-risk dashboards covering 194 countries and 16 indicators, with custom PDF reports.',
       ],
     },
   },
