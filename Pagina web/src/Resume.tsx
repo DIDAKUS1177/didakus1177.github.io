@@ -190,7 +190,7 @@ const EXPERIENCE = [
     photos: 0,
     title: 'Desarrollador de Software PHP (OPS)',
     org: 'ERPSOFT S.A.S.',
-    period: 'May 2026 – Actualidad',
+    period: 'Mar 2026 – Actualidad',
     bullets: [
       'Desarrollo en PHP y SQL Server del sistema de declaración del impuesto de Industria y Comercio (ICA), retención y autorretención para las alcaldías de Paipa, Guateque, Macanal y Sutatenza, con formularios en PDF firmados.',
       'Pagos en línea con Wompi y PSE, pago manual con cálculo de intereses, recaudo por documento y módulo de informes.',
@@ -198,7 +198,7 @@ const EXPERIENCE = [
     ],
     en: {
       title: 'PHP Software Developer (contractor)',
-      period: 'May 2026 – Present',
+      period: 'Mar 2026 – Present',
       bullets: [
         'PHP and SQL Server development of the municipal business tax (ICA), withholding and self-withholding filing system for the municipalities of Paipa, Guateque, Macanal and Sutatenza, with signed PDF forms.',
         'Online payments with Wompi and PSE, manual payment with interest calculation, collection by document and a reporting module.',
