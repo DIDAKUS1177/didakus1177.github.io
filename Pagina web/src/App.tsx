@@ -52,15 +52,26 @@ import { translations } from './translations';
 // Cargados en diferido: Recharts y PapaParse pesan mas que todo el resto
 // del sitio junto, y solo hacen falta al llegar a la analitica o al Data Lab.
 import { SobreMi } from './SobreMi';
-import { BarraPagina } from './BarraPagina';
+import { BarraPagina, BotonNave } from './BarraPagina';
 import { FondoEspacial } from './FondoEspacial';
 import { IlustracionPaso, NaveTrazo } from './Ilustraciones';
 import { LogoDidakus, Monograma } from './Marca';
+import SistemaSolar, { type FichaSistema } from './espacio3d/SistemaSolar';
+import RetratoOrbital from './espacio3d/RetratoOrbital';
+import MundoProyectos, { type ProyectoMundo } from './espacio3d/MundoProyectos';
+import AltoHorno from './espacio3d/AltoHorno';
+import Estufa from './espacio3d/Estufa';
+import Espesores from './espacio3d/Espesores';
+import Brujula from './espacio3d/Brujula';
+import Recaudo from './espacio3d/Recaudo';
+import Planeta3D from './espacio3d/Planeta3D';
+import { IshikawaEscena, KpiEscena, ParetoEscena, TendenciaEscena } from './espacio3d/AnalisisEscenas';
+import { planetaDeProyecto } from './espacio3d/destinos';
 const Conocimiento = React.lazy(() => import('./Conocimiento').then(m => ({ default: m.Conocimiento })));
 const Resume = React.lazy(() => import('./Resume').then(m => ({ default: m.Resume })));
 const ParetoChartComponent = React.lazy(() => import('./charts').then(m => ({ default: m.ParetoChartComponent })));
 const IshikawaDiagram = React.lazy(() => import('./charts').then(m => ({ default: m.IshikawaDiagram })));
-const RadarChartComponent = React.lazy(() => import('./charts').then(m => ({ default: m.RadarChartComponent })));
+const KpiMetaComponent = React.lazy(() => import('./charts').then(m => ({ default: m.KpiMetaComponent })));
 const TrendChartComponent = React.lazy(() => import('./charts').then(m => ({ default: m.TrendChartComponent })));
 const LiveDashboard = React.lazy(() => import('./charts').then(m => ({ default: m.LiveDashboard })));
 const DataAnalyzer = React.lazy(() => import('./charts').then(m => ({ default: m.DataAnalyzer })));
@@ -162,12 +173,12 @@ const BANDERAS: Record<string, { w: number; h: number; cuerpo: React.ReactNode }
   },
 };
 
-const Flag = ({ country, className = 'w-9' }: { country: string; className?: string }) => {
+const Flag = ({ country, lang, className = 'w-9' }: { country: string; lang: 'es' | 'en'; className?: string }) => {
   const b = BANDERAS[country];
   if (!b) return null;
   const shell = `${className} inline-block rounded-[3px] ring-1 ring-black/15 dark:ring-white/25 shadow-sm align-middle`;
   return (
-    <svg viewBox={`0 0 ${b.w} ${b.h}`} className={shell} role="img" aria-label={`Bandera de ${country}`}>
+    <svg viewBox={`0 0 ${b.w} ${b.h}`} className={shell} role="img" aria-label={`${lang === 'es' ? 'Bandera de' : 'Flag of'} ${nombrePais(country, lang)}`}>
       {b.cuerpo}
     </svg>
   );
@@ -201,6 +212,20 @@ const PROJECTS: Project[] = [
       en: 'Human rights and environmental due-diligence platform for supply chains. Multilingual assessment forms, PostgreSQL database, comparative dashboards by supplier and country, and AI-assisted automatic report generation in Word and PowerPoint. Built to handle large data volumes with cloud deployment.',
     },
     tags: ['PostgreSQL', 'Dashboards', 'IA Generativa', 'Cloud'],
+  },
+  {
+    // Las capturas del AppSheet llevan tapados los nombres y las respuestas
+    id: '10',
+    shots: 2,
+    title: 'Encuesta Café México',
+    client: 'Business & Human Rights',
+    country: 'México',
+    city: 'Chiapas',
+    desc: {
+      es: 'App de campo en AppSheet para las encuestas a trabajadores del café en Chiapas y Veracruz. Los encuestadores la llenan en el celular sin conexión a internet, cada uno con su código. Para el mismo proyecto preparé el manual de encuestadores y el tablero de control de calidad con el que se sigue el avance.',
+      en: 'AppSheet field app for the surveys of coffee workers in Chiapas and Veracruz. Enumerators fill it in on their phones with no internet connection, each with their own code. For the same project I prepared the enumerator manual and the quality-control dashboard used to track progress.',
+    },
+    tags: ['AppSheet', 'Trabajo de Campo', 'Sin Conexión', 'Control de Calidad'],
   },
   {
     id: '2',
@@ -271,28 +296,77 @@ const PROJECTS: Project[] = [
     tags: ['GovTech', 'Pagos PSE', 'PDF + Código de Barras', 'Firma Digital'],
   },
   {
-    id: '7',
-    shots: 0,
-    title: 'Automatización de Flujos de Aprobación',
-    client: 'Sector Corporativo',
-    country: 'México',
-    city: 'Ciudad de México',
+    id: '8',
+    shots: 1,
+    title: 'Portal de Pago del Predial',
+    url: 'https://psepaipa.erpsoftsas.com/',
+    client: 'Alcaldía de Paipa (+4 municipios)',
+    country: 'Colombia',
+    city: 'Paipa',
     desc: {
-      es: 'Automatización integral del sistema de solicitudes y flujos de aprobación de una organización corporativa, digitalizando el circuito completo desde el registro de la solicitud hasta la autorización final y optimizando la gestión administrativa.',
-      en: 'End-to-end automation of a corporate organization\'s request system and approval workflows, digitalizing the full circuit from request submission to final authorization and streamlining administrative management.',
+      es: 'Portal donde cada contribuyente consulta lo que deben sus predios, escoge las vigencias que va a pagar, descarga la factura con código de barras y paga por PSE sin hacer filas. Lo construí en PHP y SQL Server sobre la liquidación oficial de cada municipio. Funciona en Paipa, Guateque, Sutatenza, La Capilla y Santa Rosa de Viterbo, con pago en línea en cuatro de ellos y paz y salvo con firma en Paipa.',
+      en: 'Portal where each taxpayer checks what their properties owe, picks the years to pay, downloads a barcoded invoice and pays through PSE without standing in line. I built it in PHP and SQL Server on top of each municipality\'s official tax calculation. It runs in Paipa, Guateque, Sutatenza, La Capilla and Santa Rosa de Viterbo, with online payment in four of them and a signed clearance certificate in Paipa.',
     },
-    tags: ['Automatización', 'Workflows', 'Power Automate'],
+    tags: ['PHP', 'SQL Server', 'Pagos PSE', 'Paz y Salvo'],
+  },
+  {
+    id: '9',
+    shots: 1,
+    title: 'Gestión Predial Municipal',
+    url: 'https://predialdocumentos.erpsoftsas.com/gestionmorosos/',
+    client: 'Alcaldía de Paipa (+4 municipios)',
+    country: 'Colombia',
+    city: 'Paipa',
+    desc: {
+      es: 'Sistema con el que los funcionarios de Hacienda consultan predios, gestionan el cobro y llevan la fiscalización del impuesto predial. Lo mantengo y lo amplío en Laravel y SQL Server: rediseñé la interfaz y la factura oficial en PDF, y agregué informes en Excel y PDF, roles con permisos por proceso y la carga de las resoluciones catastrales del IGAC. Lo usan cinco alcaldías de Boyacá.',
+      en: 'System that treasury staff use to look up properties, manage collections and run property tax audits. I maintain and extend it in Laravel and SQL Server: I redesigned the interface and the official PDF invoice, and added Excel and PDF reports, role-based permissions by process and loading of IGAC cadastral resolutions. Five municipalities in Boyacá use it.',
+    },
+    tags: ['Laravel', 'SQL Server', 'Informes', 'Roles y Permisos'],
   },
 ];
 
+// Títulos, clientes y etiquetas en inglés. Lo que no está aquí se escribe igual.
+const EN_INGLES: Record<string, string> = {
+  'Encuesta Café México': 'Mexico Coffee Survey',
+  'Gestor de Reportes de Inspección': 'Inspection Report Manager',
+  'Plataforma Académica Alto Horno': 'Blast Furnace Learning Platform',
+  'Portal Tributario Municipal': 'Municipal Tax Portal',
+  'Portal de Pago del Predial': 'Property Tax Payment Portal',
+  'Gestión Predial Municipal': 'Municipal Property Tax System',
+  'Alcaldía de Paipa (+3 municipios)': 'Municipality of Paipa (+3 municipalities)',
+  'Alcaldía de Paipa (+4 municipios)': 'Municipality of Paipa (+4 municipalities)',
+  'IA Generativa': 'Generative AI',
+  'Trabajo de Campo': 'Fieldwork',
+  'Sin Conexión': 'Offline',
+  'Control de Calidad': 'Quality Control',
+  'Bases de Datos': 'Databases',
+  'Apps de Campo': 'Field Apps',
+  'Automatización': 'Automation',
+  'Análisis de Riesgo': 'Risk Analysis',
+  'Multiempresa': 'Multi-company',
+  'Modelado 3D': '3D Modeling',
+  'App de Escritorio': 'Desktop App',
+  'Certificación': 'Certification',
+  'Roles y Permisos': 'Roles & Permissions',
+  'Pagos PSE': 'PSE Payments',
+  'PDF + Código de Barras': 'PDF + Barcode',
+  'Firma Digital': 'Digital Signature',
+  'Paz y Salvo': 'Tax Clearance',
+  'Informes': 'Reports',
+};
+const enIdioma = (texto: string, lang: 'es' | 'en') => (lang === 'es' ? texto : EN_INGLES[texto] ?? texto);
+
 // Carrusel que va pasando las capturas de cada proyecto automáticamente.
-const ProjectCarousel = ({ project }: { project: Project }) => {
+const ProjectCarousel = ({ project, lang }: { project: Project; lang: 'es' | 'en' }) => {
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
+  const es = lang === 'es';
 
   React.useEffect(() => {
     if (project.shots < 2 || paused) return;
     const timer = setInterval(() => {
+      // con las animaciones en pausa la captura se queda quieta
+      if (document.documentElement.dataset.movimiento === 'off') return;
       setIndex((prev) => (prev + 1) % project.shots);
     }, 3500);
     return () => clearInterval(timer);
@@ -306,7 +380,7 @@ const ProjectCarousel = ({ project }: { project: Project }) => {
       <div className="relative aspect-[16/10] rounded-2xl overflow-hidden bg-gray-100 dark:bg-white/[0.03] border border-gray-200 dark:border-white/10 flex items-center justify-center">
         <div className="text-center px-6">
           <Lightbulb className="text-brand/40 mx-auto mb-3" size={40} />
-          <p className="text-xs text-gray-500 dark:text-gray-500 uppercase tracking-widest font-bold">Capturas próximamente</p>
+          <p className="text-xs text-gray-500 dark:text-gray-500 uppercase tracking-widest font-bold">{es ? 'Capturas próximamente' : 'Screenshots coming soon'}</p>
         </div>
       </div>
     );
@@ -325,7 +399,7 @@ const ProjectCarousel = ({ project }: { project: Project }) => {
         <img
           key={i}
           src={`/proyectos/${project.id}/${i + 1}.webp`}
-          alt={`${project.title} — captura ${i + 1}`}
+          alt={`${enIdioma(project.title, lang)}, ${es ? 'captura' : 'screenshot'} ${i + 1}`}
           loading={i === 0 ? 'eager' : 'lazy'}
           aria-hidden={i !== index}
           className={`absolute inset-0 w-full h-full object-cover object-top transition-opacity duration-500 ease-in-out ${
@@ -339,14 +413,14 @@ const ProjectCarousel = ({ project }: { project: Project }) => {
           {/* Flechas semitransparentes: se marcan al pasar el mouse */}
           <button
             onClick={() => go(-1)}
-            aria-label="Captura anterior"
+            aria-label={es ? 'Captura anterior' : 'Previous screenshot'}
             className="absolute left-3 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-black/30 hover:bg-black/60 backdrop-blur-sm text-white/70 hover:text-white flex items-center justify-center transition-all opacity-60 group-hover/carousel:opacity-100"
           >
             <ChevronLeft size={22} />
           </button>
           <button
             onClick={() => go(1)}
-            aria-label="Captura siguiente"
+            aria-label={es ? 'Captura siguiente' : 'Next screenshot'}
             className="absolute right-3 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-black/30 hover:bg-black/60 backdrop-blur-sm text-white/70 hover:text-white flex items-center justify-center transition-all opacity-60 group-hover/carousel:opacity-100"
           >
             <ChevronRight size={22} />
@@ -361,7 +435,7 @@ const ProjectCarousel = ({ project }: { project: Project }) => {
               <button
                 key={i}
                 onClick={() => setIndex(i)}
-                aria-label={`Ver captura ${i + 1}`}
+                aria-label={`${es ? 'Ver captura' : 'View screenshot'} ${i + 1}`}
                 className={`h-1.5 rounded-full transition-all ${
                   i === index ? 'w-6 bg-brand' : 'w-1.5 bg-white/50 hover:bg-white/80'
                 }`}
@@ -380,6 +454,7 @@ const ProjectCarousel = ({ project }: { project: Project }) => {
 const CITY_XY: Record<string, { x: number; y: number }> = {
   'Madrid': { x: 821.5, y: 245.3 },
   'Ciudad de México': { x: 158.8, y: 415.0 },
+  'Chiapas': { x: 200.6, y: 435.3 },   // Tuxtla Gutiérrez
   'Bogotá': { x: 332.8, y: 519.9 },
   'Sogamoso': { x: 340.7, y: 512.9 },
   'Paipa': { x: 339.5, y: 512.5 },
@@ -581,7 +656,7 @@ const WorldMap = ({ lang }: { lang: 'es' | 'en' }) => {
                 : 'bg-gray-200/70 dark:bg-white/5 text-gray-600 dark:text-gray-400 hover:bg-gray-300 dark:hover:bg-white/10'
             }`}
           >
-            <Flag country={c} className="w-5" />
+            <Flag country={c} lang={lang} className="w-5" />
             {nombrePais(c, lang)}
           </button>
         ))}
@@ -718,7 +793,7 @@ const WorldMap = ({ lang }: { lang: 'es' | 'en' }) => {
         {/* Título de la vista de país: bandera y nombre grande en serif */}
         {region !== 'todos' && (
           <div className="absolute top-4 left-5 flex items-center gap-3 pl-3 pr-5 py-2 rounded-2xl bg-white/80 dark:bg-black/50 backdrop-blur-sm border border-black/10 dark:border-white/10 pointer-events-none">
-            <Flag country={region} className="w-10" />
+            <Flag country={region} lang={lang} className="w-10" />
             <span className="font-display text-4xl leading-none">{nombrePais(region, lang)}</span>
           </div>
         )}
@@ -949,11 +1024,13 @@ const Flecha = ({ x1, y1, x2, y2 }: { x1: number; y1: number; x2: number; y2: nu
   </>
 );
 
-const DIAGRAMS: Record<string, React.ReactNode> = {
+// `tx` escoge el texto en español o en inglés
+type Tx = (es: string, en: string) => string;
+const DIAGRAMS: Record<string, (tx: Tx) => React.ReactNode> = {
   // ERP / CRM: modulos -> aplicacion -> base de datos
-  desarrollo: (
+  desarrollo: (tx) => (
     <svg viewBox="0 0 420 190" className="w-full h-auto">
-      {['Clientes', 'Inventario', 'Facturación'].map((m, i) => (
+      {[tx('Clientes', 'Customers'), tx('Inventario', 'Inventory'), tx('Facturación', 'Invoicing')].map((m, i) => (
         <g key={m}>
           <rect x="6" y={18 + i * 52} width="104" height="38" rx="8" className={D.caja} strokeWidth="1.5" />
           <text x="58" y={41 + i * 52} textAnchor="middle" fontSize="12" fontWeight="700" className={D.texto}>{m}</text>
@@ -962,18 +1039,18 @@ const DIAGRAMS: Record<string, React.ReactNode> = {
       <Flecha x1={114} y1={95} x2={150} y2={95} />
       <rect x="152" y="52" width="112" height="86" rx="12" className={D.cajaRoja} strokeWidth="2" />
       <text x="208" y="88" textAnchor="middle" fontSize="13" fontWeight="900" className="fill-brand">ERP / CRM</text>
-      <text x="208" y="106" textAnchor="middle" fontSize="10" className={D.textoTenue}>web + móvil</text>
+      <text x="208" y="106" textAnchor="middle" fontSize="10" className={D.textoTenue}>{tx('web + móvil', 'web + mobile')}</text>
       <Flecha x1={268} y1={95} x2={304} y2={95} />
       <ellipse cx="356" cy="64" rx="48" ry="12" className={D.caja} strokeWidth="1.5" />
       <path d="M308 64v62c0 6.6 21.5 12 48 12s48-5.4 48-12V64" className={D.caja} strokeWidth="1.5" />
-      <text x="356" y="106" textAnchor="middle" fontSize="11" fontWeight="700" className={D.texto}>Base de datos</text>
+      <text x="356" y="106" textAnchor="middle" fontSize="11" fontWeight="700" className={D.texto}>{tx('Base de datos', 'Database')}</text>
     </svg>
   ),
 
   // Fuentes dispersas -> proceso de carga -> almacen unico
-  datos: (
+  datos: (tx) => (
     <svg viewBox="0 0 420 190" className="w-full h-auto">
-      {['Excel', 'Sheets', 'Sensores', 'Formularios'].map((m, i) => (
+      {['Excel', 'Sheets', tx('Sensores', 'Sensors'), tx('Formularios', 'Forms')].map((m, i) => (
         <g key={m}>
           <rect x="6" y={10 + i * 44} width="92" height="32" rx="7" className={D.caja} strokeWidth="1.5" />
           <text x="52" y={30 + i * 44} textAnchor="middle" fontSize="11" fontWeight="700" className={D.texto}>{m}</text>
@@ -986,14 +1063,14 @@ const DIAGRAMS: Record<string, React.ReactNode> = {
       <ellipse cx="312" cy="62" rx="52" ry="13" className={D.caja} strokeWidth="1.5" />
       <path d="M260 62v66c0 7.2 23.3 13 52 13s52-5.8 52-13V62" className={D.caja} strokeWidth="1.5" />
       <text x="312" y="106" textAnchor="middle" fontSize="11" fontWeight="700" className={D.texto}>PostgreSQL</text>
-      <text x="312" y="122" textAnchor="middle" fontSize="9" className={D.textoTenue}>una sola fuente</text>
+      <text x="312" y="122" textAnchor="middle" fontSize="9" className={D.textoTenue}>{tx('una sola fuente', 'a single source')}</text>
     </svg>
   ),
 
   // Antes: cadena manual larga. Despues: un solo paso automatico.
-  automatizacion: (
+  automatizacion: (tx) => (
     <svg viewBox="0 0 420 190" className="w-full h-auto">
-      <text x="8" y="20" fontSize="10" fontWeight="900" className={D.textoTenue}>ANTES · manual</text>
+      <text x="8" y="20" fontSize="10" fontWeight="900" className={D.textoTenue}>{tx('ANTES · manual', 'BEFORE · manual')}</text>
       {[0, 1, 2, 3, 4].map((i) => (
         <g key={i}>
           <rect x={8 + i * 62} y="30" width="48" height="30" rx="6" className={D.caja} strokeWidth="1.4" />
@@ -1003,21 +1080,21 @@ const DIAGRAMS: Record<string, React.ReactNode> = {
       ))}
       <text x="330" y="49" fontSize="11" fontWeight="700" className={D.textoTenue}>3 h</text>
 
-      <text x="8" y="104" fontSize="10" fontWeight="900" className="fill-brand">DESPUÉS · automático</text>
+      <text x="8" y="104" fontSize="10" fontWeight="900" className="fill-brand">{tx('DESPUÉS · automático', 'AFTER · automatic')}</text>
       <rect x="8" y="114" width="110" height="38" rx="8" className={D.cajaRoja} strokeWidth="2" />
-      <text x="63" y="138" textAnchor="middle" fontSize="11" fontWeight="900" className="fill-brand">1 clic</text>
+      <text x="63" y="138" textAnchor="middle" fontSize="11" fontWeight="900" className="fill-brand">{tx('1 clic', '1 click')}</text>
       <Flecha x1={122} y1={133} x2={160} y2={133} />
       <rect x="164" y="114" width="140" height="38" rx="8" className={D.caja} strokeWidth="1.5" />
-      <text x="234" y="138" textAnchor="middle" fontSize="11" fontWeight="700" className={D.texto}>Informe generado</text>
+      <text x="234" y="138" textAnchor="middle" fontSize="11" fontWeight="700" className={D.texto}>{tx('Informe generado', 'Report generated')}</text>
       <text x="330" y="138" fontSize="11" fontWeight="900" className="fill-brand">2 min</text>
     </svg>
   ),
 
   // Datos crudos -> indicadores -> decision
-  analitica: (
+  analitica: (tx) => (
     <svg viewBox="0 0 420 190" className="w-full h-auto">
       <rect x="8" y="26" width="120" height="138" rx="10" className={D.caja} strokeWidth="1.5" />
-      <text x="68" y="20" textAnchor="middle" fontSize="10" fontWeight="900" className={D.textoTenue}>DATOS CRUDOS</text>
+      <text x="68" y="20" textAnchor="middle" fontSize="10" fontWeight="900" className={D.textoTenue}>{tx('DATOS CRUDOS', 'RAW DATA')}</text>
       {[0, 1, 2, 3, 4, 5].map((r) => (
         <g key={r}>
           {[0, 1, 2].map((c) => (
@@ -1030,7 +1107,7 @@ const DIAGRAMS: Record<string, React.ReactNode> = {
 
       {/* barras + tendencia */}
       <rect x="176" y="26" width="128" height="138" rx="10" className={D.caja} strokeWidth="1.5" />
-      <text x="240" y="20" textAnchor="middle" fontSize="10" fontWeight="900" className="fill-brand">INDICADORES</text>
+      <text x="240" y="20" textAnchor="middle" fontSize="10" fontWeight="900" className="fill-brand">{tx('INDICADORES', 'INDICATORS')}</text>
       {[38, 62, 30, 76, 52].map((h, i) => (
         <rect key={i} x={190 + i * 23} y={146 - h} width="15" height={h} rx="3"
               className={i === 3 ? 'fill-brand' : 'fill-brand/35'} />
@@ -1039,15 +1116,15 @@ const DIAGRAMS: Record<string, React.ReactNode> = {
       <Flecha x1={310} y1={95} x2={344} y2={95} />
 
       <rect x="348" y="60" width="66" height="70" rx="10" className={D.cajaRoja} strokeWidth="2" />
-      <text x="381" y="88" textAnchor="middle" fontSize="11" fontWeight="900" className="fill-brand">Decisión</text>
-      <text x="381" y="106" textAnchor="middle" fontSize="9" className={D.textoTenue}>con evidencia</text>
+      <text x="381" y="88" textAnchor="middle" fontSize="11" fontWeight="900" className="fill-brand">{tx('Decisión', 'Decision')}</text>
+      <text x="381" y="106" textAnchor="middle" fontSize="9" className={D.textoTenue}>{tx('con evidencia', 'with evidence')}</text>
     </svg>
   ),
 
   // Ciclo PDCA con las normas alrededor.
   // Los cuatro tramos van separados y con su propia punta de flecha; antes
   // era un unico arco de 270 grados y las etiquetas caian encima de el.
-  calidad: (
+  calidad: (tx) => (
     <svg viewBox="0 0 420 190" className="w-full h-auto">
       {/* anillo de referencia */}
       <circle cx="132" cy="95" r="46" className={D.caja} strokeWidth="1.2" strokeDasharray="2 4" fillOpacity="0" />
@@ -1067,17 +1144,17 @@ const DIAGRAMS: Record<string, React.ReactNode> = {
 
       {/* etapas, fuera del anillo para que no lo pisen */}
       {[
-        { t: 'PLANEAR', x: 132, y: 29 },
-        { t: 'HACER', x: 202, y: 99 },
-        { t: 'VERIFICAR', x: 132, y: 173 },
-        { t: 'ACTUAR', x: 62, y: 99 },
+        { t: tx('PLANEAR', 'PLAN'), x: 132, y: 29 },
+        { t: tx('HACER', 'DO'), x: 202, y: 99 },
+        { t: tx('VERIFICAR', 'CHECK'), x: 132, y: 173 },
+        { t: tx('ACTUAR', 'ACT'), x: 62, y: 99 },
       ].map((q) => (
         <text key={q.t} x={q.x} y={q.y} textAnchor="middle" fontSize="11" fontWeight="900"
               fill="#2563EB">{q.t}</text>
       ))}
 
-      <text x="132" y="92" textAnchor="middle" fontSize="11.5" fontWeight="900" className={D.texto}>MEJORA</text>
-      <text x="132" y="106" textAnchor="middle" fontSize="11.5" fontWeight="900" className={D.texto}>CONTINUA</text>
+      <text x="132" y="92" textAnchor="middle" fontSize={tx('11.5', '9.5')} fontWeight="900" className={D.texto}>{tx('MEJORA', 'CONTINUOUS')}</text>
+      <text x="132" y="106" textAnchor="middle" fontSize={tx('11.5', '9.5')} fontWeight="900" className={D.texto}>{tx('CONTINUA', 'IMPROVEMENT')}</text>
 
       {['ISO 9001', 'ISO 14001', 'ISO 45001', 'ISO 17025', 'API 580 / 581'].map((n, i) => (
         <g key={n}>
@@ -1155,7 +1232,7 @@ const AREAS: Area[] = [
     icon: ShieldCheck,
     title: { es: 'Calidad y Sistemas Integrados de Gestión', en: 'Quality & Integrated Management Systems' },
     desc: {
-      es: 'Mi base de ingeniería: auditorías internas, documentación y integridad de activos bajo norma, no solo la parte de software.',
+      es: 'Mi base de ingeniería: auditorías internas, documentación e integridad de activos bajo norma, no solo la parte de software.',
       en: 'My engineering foundation: internal audits, documentation and asset integrity under standards, not just the software side.',
     },
     bullets: {
@@ -1180,7 +1257,7 @@ const ServiceAreas = ({ lang }: { lang: 'es' | 'en' }) => (
         >
           <div className={i % 2 === 1 ? 'lg:order-2' : ''}>
             <div className="rounded-2xl bg-gray-50 dark:bg-white/[0.02] border border-gray-200 dark:border-white/5 p-4">
-              {DIAGRAMS[area.key]}
+              {DIAGRAMS[area.key]((es, en) => (lang === 'es' ? es : en))}
             </div>
           </div>
 
@@ -1389,8 +1466,55 @@ const CargandoBloque = ({ alto = 'h-[300px]' }: { alto?: string }) => (
   </div>
 );
 
+// Una tarjeta de la muestra de analítica: la escena 3D explica cómo se arma el
+// análisis y el gráfico de al lado lo muestra como se entrega. Si el navegador no
+// tiene 3D, la escena no se pinta y el gráfico ocupa todo el ancho.
+const TarjetaAnalisis = ({ icono, titulo, desc, escena, grafico, invertida = false }: {
+  icono: React.ReactNode;
+  titulo: string;
+  desc: string;
+  escena: React.ReactNode;
+  grafico: React.ReactNode;
+  invertida?: boolean;
+}) => (
+  <motion.article
+    initial={{ opacity: 0, y: 24 }}
+    whileInView={{ opacity: 1, y: 0 }}
+    viewport={{ once: true, margin: '-60px' }}
+    transition={{ duration: 0.5 }}
+    className="glass p-5 sm:p-8 rounded-[32px] sm:rounded-[40px] border-gray-200 dark:border-white/5"
+  >
+    <header className="flex items-start gap-3 mb-6">
+      <div className="w-10 h-10 shrink-0 rounded-xl bg-brand/10 flex items-center justify-center">{icono}</div>
+      <div>
+        <h3 className="text-xl font-bold leading-tight">{titulo}</h3>
+        <p className="text-gray-600 dark:text-gray-400 text-sm mt-1.5 max-w-3xl">{desc}</p>
+      </div>
+    </header>
+    <div className="grid grid-cols-1 lg:grid-cols-2 lg:has-[>div:first-child:empty]:grid-cols-1 gap-6 lg:gap-10 items-center">
+      <div className={`empty:hidden ${invertida ? 'lg:order-2' : ''}`}>{escena}</div>
+      {/* hasta 1344 px los botones de contacto quedan encima del borde derecho: se les deja su espacio */}
+      <div className={`min-w-0 ${invertida ? '' : 'lg:pr-7 min-[84rem]:pr-0'}`}>{grafico}</div>
+    </div>
+  </motion.article>
+);
+
+// La de indicadores comparte con su gráfico el indicador que la escena resalta
+const TarjetaKpi = ({ lang, titulo, desc }: { lang: 'es' | 'en'; titulo: string; desc: string }) => {
+  const [foco, setFoco] = React.useState(-1);
+  return (
+    <TarjetaAnalisis
+      icono={<Target className="text-brand" size={20} />}
+      titulo={titulo}
+      desc={desc}
+      escena={<KpiEscena lang={lang} alFoco={setFoco} />}
+      grafico={<Suspense fallback={<CargandoBloque alto="h-[360px]" />}><KpiMetaComponent lang={lang} foco={foco} /></Suspense>}
+    />
+  );
+};
+
 const PantallaCargando = () => (
-  <div className="min-h-screen bg-gray-50 dark:bg-[#0a0a0a] flex items-center justify-center">
+  <div className="min-h-screen bg-gray-50 dark:bg-[#05070f] flex items-center justify-center">
     <Loader2 className="text-brand animate-spin" size={34} />
   </div>
 );
@@ -1476,49 +1600,79 @@ const ProjectsCta = ({ lang, onVerProyectos }: { lang: 'es' | 'en'; onVerProyect
   </section>
 );
 
+const proyectosMundo = (lang: 'es' | 'en'): ProyectoMundo[] =>
+  PROJECTS.map((p) => ({ id: p.id, titulo: enIdioma(p.title, lang), ciudad: p.city, pais: p.country }));
+const PROYECTOS_MUNDO = { es: proyectosMundo('es'), en: proyectosMundo('en') };
+
+// Lo que muestra el panel del sistema solar al llegar a cada planeta
+const fichasSistema = (lang: 'es' | 'en'): Record<string, FichaSistema> => Object.fromEntries(PROJECTS.map((p) => [`proyecto-${p.id}`, {
+  titulo: enIdioma(p.title, lang),
+  cliente: enIdioma(p.client, lang),
+  ciudad: p.city,
+  pais: p.country,
+  desc: p.desc,
+  tags: p.tags.map((tag) => enIdioma(tag, lang)),
+  foto: p.shots > 0 ? `/proyectos/${p.id}/1.webp` : undefined,
+}]));
+const FICHAS_SISTEMA = { es: fichasSistema('es'), en: fichasSistema('en') };
+
 const ProjectsSection = ({ lang }: { lang: 'es' | 'en' }) => (
   <section id="projects" className="py-16 px-5 sm:px-8">
-    <div className="max-w-7xl mx-auto">
-      <div className="text-center mb-16">
-        <h2 className="text-4xl md:text-5xl font-black mb-4">
-          {lang === 'es' ? 'Proyectos y Trayectoria' : 'Projects & Track Record'}
-        </h2>
-        <p className="text-gray-600 dark:text-gray-400 text-lg">
-          {lang === 'es'
-            ? 'Soluciones diseñadas, construidas y puestas en producción en España, México y Colombia.'
-            : 'Solutions designed, built and shipped to production across Spain, Mexico and Colombia.'}
-        </p>
-      </div>
+    <div className="max-w-7xl mx-auto text-center">
+      <h2 className="text-4xl md:text-5xl font-black mb-4">
+        {lang === 'es' ? 'Proyectos y Trayectoria' : 'Projects & Track Record'}
+      </h2>
+      <p className="text-gray-600 dark:text-gray-400 text-lg">
+        {lang === 'es'
+          ? 'Soluciones diseñadas, construidas y puestas en producción en España, México y Colombia.'
+          : 'Solutions designed, built and shipped to production across Spain, Mexico and Colombia.'}
+      </p>
+    </div>
 
-      <WorldMap lang={lang} />
+    {/* El espacio: sistema solar y globo, sin marco, fundidos con el fondo de la
+        página (su color tapa la luna y el planeta del fondo, pero la nave pasa por delante) */}
+    <div className="relative -mx-5 sm:-mx-8 mt-4 mb-10 pt-24 pb-28">
+      <div aria-hidden="true" className="espacio absolute inset-0 -z-[9] pointer-events-none" />
+      <SistemaSolar lang={lang} fichas={FICHAS_SISTEMA[lang]} bandera={(pais) => <Flag country={pais} lang={lang} className="w-4" />} />
+      <MundoProyectos
+        lang={lang}
+        proyectos={PROYECTOS_MUNDO[lang]}
+        bandera={(pais, clase) => <Flag country={pais} lang={lang} className={clase} />}
+        respaldo={<WorldMap lang={lang} />}
+      />
+    </div>
 
-      {/* Dos columnas: la captura arriba y el texto debajo, para que las
-          tarjetas se comparen de un vistazo. */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        {PROJECTS.map((project, i) => (
-          <motion.article
-            key={project.id}
-            initial={{ opacity: 0, y: 30 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.15 }}
-            transition={{ duration: 0.35, delay: (i % 2) * 0.06 }}
-            className="glass rounded-[32px] p-5 md:p-7 border-gray-200 dark:border-white/5 flex flex-col hover:border-brand/30 transition-colors"
-          >
-            <ProjectCarousel project={project} />
-
-            <div className="flex items-center gap-3 mt-6 mb-3">
-              <Flag country={project.country} className="w-9 shrink-0" />
+    {/* Dos columnas: la captura arriba y el texto debajo, para que las tarjetas se
+        comparen de un vistazo. Las que tienen escenas 3D van a lo ancho. */}
+    <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-2 lg:grid-flow-row-dense gap-8">
+      {PROJECTS.map((project, i) => {
+        const planeta = planetaDeProyecto(project.id);
+        const conHorno = project.id === '4';
+        const conSonda = project.id === '2';
+        const conBrujula = project.id === '3';
+        const conRecaudo = project.id === '6';
+        // KG Academy también va a lo ancho: son cinco tarjetas angostas y así no queda un hueco
+        const ancha = conHorno || conSonda || conBrujula || conRecaudo || project.id === '5';
+        const datos = (
+          <>
+            <div className={`flex items-center gap-3 mb-3 ${ancha ? '' : 'mt-6'}`}>
+              <Flag country={project.country} lang={lang} className="w-9 shrink-0" />
               <div className="flex flex-col min-w-0">
                 <span className="text-[10px] font-black text-brand uppercase tracking-[0.2em] truncate">
-                  {project.client}
+                  {enIdioma(project.client, lang)}
                 </span>
                 <span className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">
-                  {project.city} · {project.country}
+                  {project.city} · {nombrePais(project.country, lang)}
                 </span>
               </div>
+              {planeta && (
+                <Planeta3D cuerpo={planeta.id} className={`ml-auto ${planeta.id === 'saturno' ? 'w-20 h-10' : 'w-12 h-12'}`}>
+                  <span className="h-3 w-3 rounded-full" style={{ background: planeta.color }} />
+                </Planeta3D>
+              )}
             </div>
 
-            <h3 className="font-display text-3xl font-normal leading-tight mb-3">{project.title}</h3>
+            <h3 className="font-display text-3xl font-normal leading-tight mb-3">{enIdioma(project.title, lang)}</h3>
             <p className="text-sm text-gray-600 dark:text-gray-400 leading-relaxed mb-5 flex-1">
               {project.desc[lang]}
             </p>
@@ -1544,13 +1698,42 @@ const ProjectsSection = ({ lang }: { lang: 'es' | 'en' }) => (
                   key={tag}
                   className="px-2.5 py-1 rounded-full bg-gray-200/70 dark:bg-white/5 border border-gray-300 dark:border-white/10 text-[10px] font-bold text-gray-600 dark:text-gray-400 uppercase tracking-wider"
                 >
-                  {tag}
+                  {enIdioma(tag, lang)}
                 </span>
               ))}
             </div>
+          </>
+        );
+        return (
+          <motion.article
+            key={project.id}
+            id={`proyecto-${project.id}`}
+            tabIndex={-1}
+            initial={{ opacity: 0, y: 30 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.15 }}
+            transition={{ duration: 0.35, delay: (i % 2) * 0.06 }}
+            className={`glass rounded-[32px] p-5 md:p-7 border-gray-200 dark:border-white/5 flex flex-col outline-none hover:border-brand/30 transition-colors ${ancha ? 'lg:col-span-2' : ''}`}
+          >
+            {ancha ? (
+              <div className="lg:grid lg:grid-cols-2 lg:gap-8">
+                <ProjectCarousel project={project} lang={lang} />
+                <div className="flex flex-col mt-6 lg:mt-0">{datos}</div>
+              </div>
+            ) : (
+              <>
+                <ProjectCarousel project={project} lang={lang} />
+                {datos}
+              </>
+            )}
+            {conSonda && <Espesores lang={lang} />}
+            {conBrujula && <Brujula lang={lang} />}
+            {conRecaudo && <Recaudo lang={lang} />}
+            {conHorno && <AltoHorno lang={lang} />}
+            {conHorno && <Estufa lang={lang} />}
           </motion.article>
-        ))}
-      </div>
+        );
+      })}
     </div>
   </section>
 );
@@ -1723,7 +1906,12 @@ const paginaDesdeHash = (): Pagina => {
   return PAGINAS_INTERNAS.includes(hash) ? hash : 'home';
 };
 
-function Sitio({ movimiento, setMovimiento }: { movimiento: boolean; setMovimiento: (v: boolean) => void }) {
+function Sitio({ movimiento, setMovimiento, nave, setNave }: {
+  movimiento: boolean;
+  setMovimiento: (v: boolean) => void;
+  nave: boolean;
+  setNave: (v: boolean) => void;
+}) {
   const [lang, setLang] = useState<'es' | 'en'>('es');
   const [currentPage, setCurrentPageState] = useState<Pagina>(paginaDesdeHash());
   const [menuAbierto, setMenuAbierto] = useState(false);
@@ -1770,6 +1958,9 @@ function Sitio({ movimiento, setMovimiento }: { movimiento: boolean; setMovimien
     { label: 'Data Lab', page: 'datalab' },
     { label: t.nav.contact, href: '#contact' },
   ];
+
+  // Anillo 3D alrededor de la foto; si el equipo no tiene 3D vuelve el de texto
+  const [retrato3d, setRetrato3d] = React.useState(true);
 
   // El disco del inicio se inclina siguiendo el cursor (solo con raton).
   const inclinarDisco = (e: React.MouseEvent<HTMLElement>) => {
@@ -1849,6 +2040,8 @@ function Sitio({ movimiento, setMovimiento }: { movimiento: boolean; setMovimien
       onIdioma={toggleLang}
       movimiento={movimiento}
       onMovimiento={() => setMovimiento(!movimiento)}
+      nave={nave}
+      onNave={() => setNave(!nave)}
     />
   );
 
@@ -1904,11 +2097,11 @@ function Sitio({ movimiento, setMovimiento }: { movimiento: boolean; setMovimien
 
       {/* --- Navbar: minima. Portafolio y Curriculum son lo unico visible; el
           resto de las secciones vive en el indice desplegable. --- */}
-      <nav className="fixed top-0 left-0 right-0 z-50 backdrop-blur-md bg-[#efefec]/85 dark:bg-[#0c0c0d]/80 border-b border-black/10 dark:border-white/10">
-        <div className="max-w-7xl mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-3">
+      <nav className="fixed top-0 left-0 right-0 z-50 backdrop-blur-md bg-[#efefec]/85 dark:bg-[#05070f]/80 border-b border-black/10 dark:border-white/10">
+        <div className="max-w-7xl mx-auto px-3 min-[360px]:px-5 sm:px-8 h-16 flex items-center justify-between gap-1 min-[360px]:gap-3">
           <a href="#hero" aria-label="Diego Hernández" onClick={() => setMenuAbierto(false)} className="flex items-center gap-2.5 font-display text-[1.7rem] leading-none whitespace-nowrap">
             <Monograma className="h-8 w-auto shrink-0" />
-            <span className="hidden min-[480px]:inline">Diego Hernández</span>
+            <span className="hidden min-[520px]:inline">Diego Hernández</span>
           </a>
 
           <div className="hidden md:flex items-center gap-2">
@@ -1926,7 +2119,7 @@ function Sitio({ movimiento, setMovimiento }: { movimiento: boolean; setMovimien
             </button>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1 min-[360px]:gap-2">
             <button
               onClick={() => setMenuAbierto(!menuAbierto)}
               aria-expanded={menuAbierto}
@@ -1936,10 +2129,10 @@ function Sitio({ movimiento, setMovimiento }: { movimiento: boolean; setMovimien
               {lang === 'es' ? 'Índice' : 'Index'}
               <ChevronDown size={15} className={`transition-transform ${menuAbierto ? 'rotate-180' : ''}`} />
             </button>
+            <BotonNave nave={nave} onNave={() => setNave(!nave)} lang={lang} />
             <button
               onClick={() => setMovimiento(!movimiento)}
               aria-label={movimiento ? (lang === 'es' ? 'Pausar las animaciones' : 'Pause animations') : (lang === 'es' ? 'Activar las animaciones' : 'Turn animations on')}
-              aria-pressed={!movimiento}
               className="p-2 rounded-full hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
             >
               {movimiento ? <Pause size={17} /> : <Play size={17} />}
@@ -1962,12 +2155,12 @@ function Sitio({ movimiento, setMovimiento }: { movimiento: boolean; setMovimien
         </div>
 
         {menuAbierto && (
-          <div className="border-t border-black/10 dark:border-white/10 bg-[#efefec] dark:bg-[#0c0c0d] max-h-[calc(100vh-4rem)] overflow-y-auto">
+          <div className="border-t border-black/10 dark:border-white/10 bg-[#efefec] dark:bg-[#05070f] max-h-[calc(100vh-4rem)] overflow-y-auto">
             <ul className="max-w-7xl mx-auto px-5 sm:px-8 py-3 grid sm:grid-cols-2 sm:gap-x-16">
               {enlacesIndice.map((it) => {
-                const clases = `${it.soloMovil ? 'sm:hidden' : ''} w-full flex items-center justify-between py-3.5 border-b border-black/10 dark:border-white/10 font-display text-3xl text-left hover:text-brand transition-colors`;
+                const clases = `${it.soloMovil ? 'md:hidden' : ''} w-full flex items-center justify-between py-3.5 border-b border-black/10 dark:border-white/10 font-display text-3xl text-left hover:text-brand transition-colors`;
                 return (
-                  <li key={it.label} className={it.soloMovil ? 'sm:hidden' : ''}>
+                  <li key={it.label} className={it.soloMovil ? 'md:hidden' : ''}>
                     {it.page ? (
                       <button onClick={() => setCurrentPage(it.page!)} className={clases}>
                         {it.label}
@@ -2023,7 +2216,7 @@ function Sitio({ movimiento, setMovimiento }: { movimiento: boolean; setMovimien
             </div>
           ))}
           {/* Velo detras del texto: las fotos se ven a los lados y el centro queda limpio */}
-          <div className="absolute inset-0 bg-[radial-gradient(ellipse_62%_58%_at_50%_58%,rgba(239,239,236,0.9),rgba(239,239,236,0.55)_60%,transparent_100%)] dark:bg-[radial-gradient(ellipse_62%_58%_at_50%_58%,rgba(12,12,13,0.88),rgba(12,12,13,0.5)_60%,transparent_100%)]" />
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_62%_58%_at_50%_58%,rgba(239,239,236,0.9),rgba(239,239,236,0.55)_60%,transparent_100%)] dark:bg-[radial-gradient(ellipse_62%_58%_at_50%_58%,rgba(5,7,15,0.88),rgba(5,7,15,0.5)_60%,transparent_100%)]" />
         </div>
 
         <div aria-hidden="true" className="absolute inset-0 pointer-events-none">
@@ -2042,33 +2235,45 @@ function Sitio({ movimiento, setMovimiento }: { movimiento: boolean; setMovimien
               transition: 'transform 0.3s ease-out',
             }}
           >
-            <svg className="absolute inset-0 w-full h-full ring-spin" viewBox="0 0 400 400" aria-hidden="true">
-              <defs>
-                <path id="anillo-hero" d="M200,200 m-176,0 a176,176 0 1,1 352,0 a176,176 0 1,1 -352,0" />
-              </defs>
-              <text fontSize="14" fill="currentColor" className="uppercase">
-                <textPath href="#anillo-hero" textLength="1100" lengthAdjust="spacing">
-                  {lang === 'es'
-                    ? 'Ingeniería de datos · Automatización · Integridad de activos · Analítica · '
-                    : 'Data engineering · Automation · Asset integrity · Analytics · '}
-                </textPath>
-              </text>
-            </svg>
+            {/* Sin 3D queda el anillo de texto de antes */}
+            {!retrato3d && (
+              <svg className="absolute inset-0 w-full h-full ring-spin" viewBox="0 0 400 400" aria-hidden="true">
+                <defs>
+                  <path id="anillo-hero" d="M200,200 m-176,0 a176,176 0 1,1 352,0 a176,176 0 1,1 -352,0" />
+                </defs>
+                <text fontSize="14" fill="currentColor" className="uppercase">
+                  <textPath href="#anillo-hero" textLength="1100" lengthAdjust="spacing">
+                    {lang === 'es'
+                      ? 'Ingeniería de datos · Automatización · Integridad de activos · Analítica · '
+                      : 'Data engineering · Automation · Asset integrity · Analytics · '}
+                  </textPath>
+                </text>
+              </svg>
+            )}
+            {/* Halo detrás de la foto, como la atmósfera de un planeta */}
+            <div
+              aria-hidden="true"
+              className="absolute inset-[9%] rounded-full blur-2xl bg-[radial-gradient(circle,rgba(29,78,216,0.16),transparent_70%)] dark:bg-[radial-gradient(circle,rgba(96,165,250,0.34),transparent_70%)]"
+            />
             <img
               src="/profile.webp"
               alt="Diego Hernández"
               className="absolute rounded-full object-cover shadow-[0_30px_60px_-20px_rgba(0,0,0,0.45)]"
               style={{ inset: '17%', width: '66%', height: '66%' }}
             />
-            <svg className="absolute -inset-7 w-[calc(100%+3.5rem)] h-[calc(100%+3.5rem)] scribble text-brand pointer-events-none" viewBox="0 0 440 440" fill="none" aria-hidden="true">
-              <path
-                d="M62,250 C28,130 150,28 264,44 C386,62 428,176 392,276 C358,372 228,424 128,388 C48,356 14,268 58,186 C104,102 222,64 306,112"
-                pathLength="1"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-              />
-            </svg>
+            {retrato3d ? (
+              <RetratoOrbital lang={lang} alFallar={() => setRetrato3d(false)} />
+            ) : (
+              <svg className="absolute -inset-7 w-[calc(100%+3.5rem)] h-[calc(100%+3.5rem)] scribble text-brand pointer-events-none" viewBox="0 0 440 440" fill="none" aria-hidden="true">
+                <path
+                  d="M62,250 C28,130 150,28 264,44 C386,62 428,176 392,276 C358,372 228,424 128,388 C48,356 14,268 58,186 C104,102 222,64 306,112"
+                  pathLength="1"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                />
+              </svg>
+            )}
           </motion.div>
 
           <motion.h1
@@ -2114,7 +2319,7 @@ function Sitio({ movimiento, setMovimiento }: { movimiento: boolean; setMovimien
             >
               <span>
                 <span className="block text-[11px] uppercase tracking-[0.2em] text-gray-500 dark:text-gray-400">02</span>
-                <span className="font-display text-3xl sm:text-4xl leading-tight">{lang === 'es' ? 'Currículum' : 'Résumé'}</span>
+                <span className="font-display text-3xl sm:text-4xl leading-tight">{t.nav.resume}</span>
               </span>
               <ArrowUpRight size={30} strokeWidth={1.4} className="shrink-0 transition-transform duration-300 group-hover:translate-x-1 group-hover:-translate-y-1" />
             </button>
@@ -2212,73 +2417,34 @@ function Sitio({ movimiento, setMovimiento }: { movimiento: boolean; setMovimien
             </p>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
-            {/* Pareto */}
-            <motion.div 
-              initial={{ opacity: 0, x: -20 }}
-              whileInView={{ opacity: 1, x: 0 }}
-              className="glass p-8 rounded-[40px] border-gray-200 dark:border-white/5"
-            >
-              <div className="flex items-center gap-3 mb-6">
-                <div className="w-10 h-10 rounded-xl bg-brand/10 flex items-center justify-center">
-                  <BarChart3 className="text-brand" size={20} />
-                </div>
-                <h3 className="text-xl font-bold">{t.analytics.pareto.title}</h3>
-              </div>
-              <p className="text-gray-600 dark:text-gray-400 text-sm mb-8">{t.analytics.pareto.desc}</p>
-              <Suspense fallback={<CargandoBloque alto="h-[300px]" />}><ParetoChartComponent /></Suspense>
-            </motion.div>
-
-            {/* Ishikawa */}
-            <motion.div 
-              initial={{ opacity: 0, x: 20 }}
-              whileInView={{ opacity: 1, x: 0 }}
-              className="glass p-8 rounded-[40px] border-white/5 overflow-hidden"
-            >
-              <div className="flex items-center gap-3 mb-6">
-                <div className="w-10 h-10 rounded-xl bg-brand/10 flex items-center justify-center">
-                  <Target className="text-brand" size={20} />
-                </div>
-                <h3 className="text-xl font-bold">{t.analytics.ishikawa.title}</h3>
-              </div>
-              <p className="text-gray-600 dark:text-gray-400 text-sm mb-8">{t.analytics.ishikawa.desc}</p>
-              <Suspense fallback={<CargandoBloque alto="h-[300px]" />}><IshikawaDiagram /></Suspense>
-            </motion.div>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-            {/* Radar Chart */}
-            <motion.div 
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              className="lg:col-span-1 glass p-8 rounded-[40px] border-gray-200 dark:border-white/5"
-            >
-              <div className="flex items-center gap-3 mb-6">
-                <div className="w-10 h-10 rounded-xl bg-brand/10 flex items-center justify-center">
-                  <Target className="text-brand" size={20} />
-                </div>
-                <h3 className="text-xl font-bold">{t.analytics.radar.title}</h3>
-              </div>
-              <p className="text-gray-600 dark:text-gray-400 text-sm mb-8">{t.analytics.radar.desc}</p>
-              <Suspense fallback={<CargandoBloque alto="h-[300px]" />}><RadarChartComponent /></Suspense>
-            </motion.div>
-
-            {/* Trends Chart */}
-            <motion.div 
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.05 }}
-              className="lg:col-span-2 glass p-8 rounded-[40px] border-gray-200 dark:border-white/5"
-            >
-              <div className="flex items-center gap-3 mb-6">
-                <div className="w-10 h-10 rounded-xl bg-brand/10 flex items-center justify-center">
-                  <TrendingUp className="text-brand" size={20} />
-                </div>
-                <h3 className="text-xl font-bold">{t.analytics.trends.title}</h3>
-              </div>
-              <p className="text-gray-600 dark:text-gray-400 text-sm mb-8">{t.analytics.trends.desc}</p>
-              <Suspense fallback={<CargandoBloque alto="h-[300px]" />}><TrendChartComponent /></Suspense>
-            </motion.div>
+          {/* Cuatro análisis que cuentan la misma historia con datos de ejemplo: el
+              Pareto encuentra la causa que más pesa, el Ishikawa busca su raíz, los
+              indicadores se comparan con su meta y la tendencia mira hacia adelante */}
+          <div className="space-y-8">
+            <TarjetaAnalisis
+              icono={<BarChart3 className="text-brand" size={20} />}
+              titulo={t.analytics.pareto.title}
+              desc={t.analytics.pareto.desc}
+              escena={<ParetoEscena lang={lang} />}
+              grafico={<Suspense fallback={<CargandoBloque alto="h-[360px]" />}><ParetoChartComponent lang={lang} /></Suspense>}
+            />
+            <TarjetaAnalisis
+              invertida
+              icono={<Target className="text-brand" size={20} />}
+              titulo={t.analytics.ishikawa.title}
+              desc={t.analytics.ishikawa.desc}
+              escena={<IshikawaEscena lang={lang} />}
+              grafico={<Suspense fallback={<CargandoBloque alto="h-[360px]" />}><IshikawaDiagram lang={lang} /></Suspense>}
+            />
+            <TarjetaKpi lang={lang} titulo={t.analytics.radar.title} desc={t.analytics.radar.desc} />
+            <TarjetaAnalisis
+              invertida
+              icono={<TrendingUp className="text-brand" size={20} />}
+              titulo={t.analytics.trends.title}
+              desc={t.analytics.trends.desc}
+              escena={<TendenciaEscena lang={lang} />}
+              grafico={<Suspense fallback={<CargandoBloque alto="h-[360px]" />}><TrendChartComponent lang={lang} /></Suspense>}
+            />
           </div>
 
           <div className="mt-8">
@@ -2289,16 +2455,18 @@ function Sitio({ movimiento, setMovimiento }: { movimiento: boolean; setMovimien
               transition={{ delay: 0.1 }}
               className="glass p-8 rounded-[40px] border-brand/20 bg-brand/[0.02]"
             >
-              <div className="flex items-center justify-between mb-8">
+              <div className="flex flex-wrap items-center justify-between gap-3 mb-8">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-brand/10 flex items-center justify-center">
+                  <div className="w-10 h-10 shrink-0 rounded-xl bg-brand/10 flex items-center justify-center">
                     <Activity className="text-brand" size={20} />
                   </div>
                   <h3 className="text-xl font-bold">{t.analytics.dashboard.title}</h3>
                 </div>
                 <div className="flex items-center gap-2">
-                  <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
-                  <span className="text-[10px] font-bold text-green-500 uppercase tracking-widest">Live System</span>
+                  <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse" aria-hidden="true" />
+                  <span className="text-[10px] font-bold text-gray-600 dark:text-gray-400 uppercase tracking-widest">
+                    {lang === 'es' ? 'Simulación' : 'Simulation'}
+                  </span>
                 </div>
               </div>
               <Suspense fallback={<CargandoBloque alto="h-[150px]" />}><LiveDashboard lang={lang} /></Suspense>
@@ -2550,10 +2718,18 @@ export default function App() {
     try { localStorage.setItem('movimiento', movimiento ? 'on' : 'off'); } catch { /* sin almacenamiento */ }
   }, [movimiento]);
 
+  // La nave y lo que vuela: quien no los quiera los quita con el cohete de arriba
+  const [nave, setNave] = useState<boolean>(() => {
+    try { return localStorage.getItem('nave') !== 'off'; } catch { return true; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem('nave', nave ? 'on' : 'off'); } catch { /* sin almacenamiento */ }
+  }, [nave]);
+
   return (
     <MotionConfig reducedMotion={movimiento ? 'never' : 'always'}>
-      <FondoEspacial />
-      <Sitio movimiento={movimiento} setMovimiento={setMovimiento} />
+      <FondoEspacial nave={nave} />
+      <Sitio movimiento={movimiento} setMovimiento={setMovimiento} nave={nave} setNave={setNave} />
     </MotionConfig>
   );
 }

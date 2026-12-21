@@ -194,56 +194,40 @@ html {
 }
 ::-webkit-scrollbar-thumb:hover { background: var(--color-brand); background-clip: content-box; }
 
-/* Evita el destello blanco al cargar en modo oscuro */
-.dark body { background-color: #121212; }
-
 /* Las imagenes nunca desbordan su contenedor */
 img { max-width: 100%; }
 
-/* --- Fibra de carbono en toda la pagina (modo oscuro) --- */
+/* --- El espacio, en toda la página (modo oscuro) --- */
+/* Estrellas y unas nebulosas muy suaves, fijas detrás de todo. El mismo azul
+   noche de la franja de Proyectos, para que se fundan sin costura. */
 .dark body::before {
   content: '';
   position: fixed;
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  --hilo: 0.10;
-  background-color: #121212;
+  background-color: #05070f;
   background-image:
-    repeating-linear-gradient(45deg, rgba(255, 255, 255, var(--hilo)) 0 1px, transparent 1px 4px),
-    repeating-linear-gradient(-45deg, rgba(0, 0, 0, calc(var(--hilo) * 2.2)) 0 1px, transparent 1px 4px);
-  background-size: 8px 8px;
+    url('/fondo/estrellas-b.svg'),
+    url('/fondo/estrellas-a.svg'),
+    radial-gradient(55vmax 36vmax at 6% 8%, rgba(99, 102, 241, 0.17), transparent 70%),
+    radial-gradient(50vmax 34vmax at 98% 36%, rgba(20, 184, 166, 0.10), transparent 70%),
+    radial-gradient(60vmax 40vmax at 26% 104%, rgba(37, 99, 235, 0.16), transparent 70%),
+    radial-gradient(38vmax 28vmax at 84% 88%, rgba(251, 146, 60, 0.06), transparent 70%);
+  background-size: 870px 870px, 560px 560px, auto, auto, auto, auto;
 }
 
-/* Segunda trama desfasada: es lo que da el aspecto tejido */
-.dark body::after {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  --hilo: 0.10;
-  background-image:
-    repeating-linear-gradient(45deg, rgba(0, 0, 0, calc(var(--hilo) * 1.6)) 0 1px, transparent 1px 4px),
-    repeating-linear-gradient(-45deg, rgba(255, 255, 255, var(--hilo)) 0 1px, transparent 1px 4px);
-  background-size: 8px 8px;
-  background-position: 4px 4px;
-  mask-image: repeating-conic-gradient(#000 0% 25%, transparent 0% 50%);
-  -webkit-mask-image: repeating-conic-gradient(#000 0% 25%, transparent 0% 50%);
-  mask-size: 16px 16px;
-  -webkit-mask-size: 16px 16px;
-}
-
-/* El contenido va por encima de la textura */
+/* El contenido va por encima del cielo */
 .dark body > * { position: relative; z-index: 1; }
 
-/* Ya no hace falta repetirla por seccion: la doblaria */
-.dark .tech-grid { display: none; }
+/* La rejilla y el grano son del modo claro: en el espacio sobran */
+.dark .tech-grid, .dark .grano { display: none; }
 
-/* Con la trama a intensidad alta, los paneles se opacan un poco mas para
-   que los parrafos no queden leyendose sobre el tejido. */
+/* Paneles de vidrio azul noche, para que los párrafos no queden sobre las
+   estrellas. */
 .dark .glass {
-  background-color: rgba(24, 25, 28, 0.82);
+  background-color: rgba(11, 15, 30, 0.76);
+  border-color: rgba(148, 163, 255, 0.14);
   backdrop-filter: blur(10px);
 }
 
@@ -283,7 +267,6 @@ section h2 {
   mix-blend-mode: multiply;
   opacity: 0.55;
 }
-.dark .grano { mix-blend-mode: screen; opacity: 0.18; }
 
 
 /* Revelado al hacer scroll */
@@ -342,7 +325,9 @@ html[data-movimiento="off"] *::after {
   transition-duration: 0.01ms !important;
   scroll-behavior: auto !important;
 }
-html[data-movimiento="off"] .scribble path { stroke-dashoffset: 0 !important; }
+html[data-movimiento="off"] .scribble path,
+html[data-movimiento="off"] .ilu-trazo { stroke-dashoffset: 0 !important; }
+html[data-movimiento="off"] .ilu-titila { opacity: 0.3 !important; }
 html[data-movimiento="off"] .reveal { opacity: 1 !important; transform: none !important; }
 html[data-movimiento="off"] .flota { transform: rotate(var(--giro, 0deg)) !important; }
 
@@ -350,10 +335,44 @@ html[data-movimiento="off"] .flota { transform: rotate(var(--giro, 0deg)) !impor
 @keyframes cintaFondo { to { transform: translateX(-50%); } }
 .cinta-fondo { animation: cintaFondo 100s linear infinite; }
 
+/* Destello de la tarjeta a la que se llega desde el sistema solar o el globo */
+@keyframes llegada {
+  0% { box-shadow: 0 0 0 0 transparent; }
+  22% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--llegada) 75%, transparent), 0 0 46px 10px color-mix(in srgb, var(--llegada) 30%, transparent); }
+  100% { box-shadow: 0 0 0 16px transparent, 0 0 46px 10px transparent; }
+}
+.llegada { animation: llegada 2.2s ease-out 0.5s; }
+
+/* El espacio de Proyectos: entra y sale fundiéndose con el fondo, sin bordes.
+   En claro anochece por arriba y amanece por abajo; en oscuro apenas se nota
+   dónde empieza. */
+.espacio {
+  background:
+    url('/fondo/estrellas-b.svg') 0 0 / 870px 870px,
+    url('/fondo/estrellas-a.svg') 0 0 / 560px 560px,
+    radial-gradient(38% 20% at 14% 22%, rgba(99, 102, 241, 0.22), transparent 70%),
+    radial-gradient(34% 18% at 88% 46%, rgba(20, 184, 166, 0.17), transparent 70%),
+    radial-gradient(40% 20% at 22% 76%, rgba(251, 146, 60, 0.10), transparent 70%),
+    linear-gradient(to bottom,
+      rgba(5, 7, 15, 0), rgba(12, 18, 48, 0.55) 60px, rgba(8, 12, 32, 0.93) 130px, #05070f 210px,
+      #05070f calc(100% - 210px), rgba(8, 12, 32, 0.93) calc(100% - 130px), rgba(12, 18, 48, 0.55) calc(100% - 60px), rgba(5, 7, 15, 0));
+}
+.dark .espacio {
+  background:
+    url('/fondo/estrellas-b.svg') 0 0 / 870px 870px,
+    url('/fondo/estrellas-a.svg') 0 0 / 560px 560px,
+    radial-gradient(38% 20% at 14% 22%, rgba(99, 102, 241, 0.17), transparent 70%),
+    radial-gradient(34% 18% at 88% 46%, rgba(20, 184, 166, 0.12), transparent 70%),
+    radial-gradient(40% 20% at 22% 76%, rgba(251, 146, 60, 0.07), transparent 70%),
+    linear-gradient(to bottom,
+      rgba(5, 7, 15, 0), rgba(5, 7, 15, 0.82) 150px, #05070f 260px,
+      #05070f calc(100% - 260px), rgba(5, 7, 15, 0.82) calc(100% - 150px), rgba(5, 7, 15, 0));
+}
+
 /* --- Fondo general: el color vive en <body> para que el fondo espacial
    (fixed, detras del contenido) quede visible en todas las paginas --- */
 body { background-color: #efefec; }
-.dark body { background-color: #0c0c0d; }
+.dark body { background-color: #05070f; }
 
 /* --- Fondo espacial --- */
 @keyframes titila { 0%, 100% { opacity: 0.12; } 50% { opacity: 0.55; } }

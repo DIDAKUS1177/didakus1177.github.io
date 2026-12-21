@@ -25,19 +25,19 @@ export const translations = {
       subtitle: 'Así encuentro dónde está el problema antes de proponer una solución',
       pareto: {
         title: 'Diagrama de Pareto (80/20)',
-        desc: 'Identificación de las causas vitales que generan el 80% de los problemas en producción.',
+        desc: 'Ordena las causas de paro de mayor a menor y suma su peso. Así se ve en cuáles conviene trabajar primero.',
       },
       ishikawa: {
         title: 'Diagrama de Ishikawa (Espina de Pescado)',
-        desc: 'Análisis de causa-raíz estructurado por las 6M (Mano de obra, Maquinaria, Métodos, Materiales, Medición, Medio ambiente).',
+        desc: 'Toma la causa que más pesa en el Pareto y busca su origen en las 6M: mano de obra, maquinaria, métodos, materiales, medición y medio ambiente.',
       },
       radar: {
-        title: 'Matriz de Desempeño KPI',
-        desc: 'Comparativa multidimensional de indicadores críticos de rendimiento.',
+        title: 'Indicadores contra su meta',
+        desc: 'Cada indicador frente a su meta, ordenados por lo que les falta. Entrega y eficiencia son los que más se alejan.',
       },
       trends: {
         title: 'Análisis Predictivo de Tendencias',
-        desc: 'Proyección de comportamiento basada en modelos de Machine Learning.',
+        desc: 'Una recta ajustada al histórico proyecta las próximas cuatro semanas. La franja es el rango probable y se abre a medida que el pronóstico se aleja de hoy.',
       },
       dashboard: {
         title: 'Dashboard de Control en Tiempo Real',
@@ -48,7 +48,7 @@ export const translations = {
         throughput: 'Toneladas / Turno',
         objetivo: 'Meta',
         turno: 'últimos 8 turnos',
-        demo: 'Datos de ejemplo con la estructura de un tablero real'
+        demo: 'Datos simulados: cada pocos segundos llega una lectura nueva, como en un tablero conectado a la planta.'
       }
     },
     analyzer: {
@@ -100,7 +100,7 @@ export const translations = {
       portfolio: 'Portfolio',
       portfolioFull: 'Project portfolio',
       resume: 'Resume',
-      about: 'Know about me',
+      about: 'About me',
       solutions: 'Solutions',
       contact: 'Contact',
     },
@@ -116,19 +116,19 @@ export const translations = {
       subtitle: 'This is how I find where the problem is before proposing a solution',
       pareto: {
         title: 'Pareto Chart (80/20)',
-        desc: 'Identification of the vital causes that generate 80% of production problems.',
+        desc: 'Sorts downtime causes from largest to smallest and adds up their weight, so you can see which ones to work on first.',
       },
       ishikawa: {
         title: 'Ishikawa Diagram (Fishbone)',
-        desc: 'Root-cause analysis structured by the 6Ms (Manpower, Machinery, Methods, Materials, Measurement, Mother Nature).',
+        desc: 'Takes the heaviest cause from the Pareto and looks for its origin across the 6Ms: people, machinery, methods, materials, measurement and environment.',
       },
       radar: {
-        title: 'KPI Performance Matrix',
-        desc: 'Multidimensional comparison of critical performance indicators.',
+        title: 'KPIs against target',
+        desc: 'Each indicator against its target, sorted by how far it falls short. Delivery and efficiency are the furthest behind.',
       },
       trends: {
         title: 'Predictive Trend Analysis',
-        desc: 'Behavior projection based on Machine Learning models.',
+        desc: 'A line fitted to the history projects the next four weeks. The band is the likely range, and it widens as the forecast moves away from today.',
       },
       dashboard: {
         title: 'Real-Time Control Dashboard',
@@ -136,10 +136,10 @@ export const translations = {
         efficiency: 'OEE Efficiency',
         quality: 'Quality Index',
         downtime: 'Downtime',
-        throughput: 'Tons / Shift',
+        throughput: 'Tonnes / Shift',
         objetivo: 'Target',
         turno: 'last 8 shifts',
-        demo: 'Sample data with the structure of a real control board'
+        demo: 'Simulated data: a new reading arrives every few seconds, as on a board connected to the plant.'
       }
     },
     analyzer: {
@@ -171,7 +171,7 @@ export const translations = {
       gmail: 'Send Email (Gmail)',
       whatsapp: 'Direct WhatsApp',
       whatsappPersonal: 'Personal WhatsApp',
-      whatsappMx: 'México WhatsApp',
+      whatsappMx: 'WhatsApp Mexico',
       linkedin: 'LinkedIn Profile',
       phone: 'Call Direct',
       formTitle: 'Or write to me directly',

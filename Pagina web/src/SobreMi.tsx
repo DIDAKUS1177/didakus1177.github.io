@@ -94,7 +94,7 @@ export function SobreMi({ titulo, lang }: { titulo: string; lang: Idioma }) {
               style={{ y: marco }}
               className="absolute bottom-0 -left-3 sm:-left-14 w-[58%] sm:w-[62%]"
             >
-              <div className="relative aspect-[16/10] rounded-2xl overflow-hidden border-4 border-[#efefec] dark:border-[#0c0c0d] shadow-[0_24px_50px_-20px_rgba(0,0,0,0.6)]">
+              <div className="relative aspect-[16/10] rounded-2xl overflow-hidden border-4 border-[#efefec] dark:border-[#05070f] shadow-[0_24px_50px_-20px_rgba(0,0,0,0.6)]">
                 <motion.img
                   src="/experiencia/paz-del-rio/6.webp"
                   alt={lang === 'es' ? 'Alto horno de Acerías Paz del Río' : 'Acerías Paz del Río blast furnace'}

@@ -1,16 +1,58 @@
-// Fondo vectorial de todo el sitio: una luna, un planeta con anillo, estrellas
-// que titilan, cometas ocasionales y una ruta punteada. Va fijo y detrás del
-// contenido, con trazo fino y muy tenue para respetar la estética minimalista.
-// La nave (Nave) también va al fondo, detrás del texto, y se toca por cercanía:
+// Fondo de todo el sitio: una luna y un planeta con anillo en 3D, estrellas que
+// titilan, cometas ocasionales y una ruta punteada. Va fijo y detrás del
+// contenido, tenue para respetar la estética minimalista. Mientras carga el 3D
+// (o sin WebGL) se ven sus versiones de trazo fino.
+// La nave (Nave) también va al fondo, detrás del texto, en 3D, y se toca por cercanía:
 // como el contenido la tapa, el clic se detecta en la ventana y se compara con su posición.
 // Un clic en cualquier otro lado la hace disparar hacia ahí (ver Combate.ts).
 import { useEffect, useRef, useState } from 'react';
 import { motion, useScroll, useSpring, useTransform } from 'motion/react';
 import { NaveTrazo } from './Ilustraciones';
-import { crearCombate, type Combate } from './Combate';
+import { crearCombate, type Combate, type TipoBlanco } from './Combate';
+import Planeta3D from './espacio3d/Planeta3D';
+import type { Piloto } from './espacio3d/estudio';
+import { enFila, mostrada } from './espacio3d/fila';
 
 // Ruta de la nave en un lienzo de 1000 x 1000 que se estira a la pantalla.
 const RUTA = 'M50,400 C230,300 470,340 650,240 S970,330 900,520 S400,540 240,700 S520,930 910,880';
+const TRAMOS = 600;
+
+type Punto = { x: number; y: number };
+/**
+ * La ruta en puntos a distancias iguales. Se calcula aquí porque preguntárselos al
+ * SVG uno por uno traba un cuarto de segundo en un celular lento.
+ */
+const PUNTOS: Punto[] = (() => {
+  const n = RUTA.match(/\d+/g)!.map(Number);
+  const p = (i: number): Punto => ({ x: n[i], y: n[i + 1] });
+  const finos: (Punto & { d: number })[] = [];
+  let a = p(0);
+  let b = p(2);
+  for (let i = 4; i < n.length; i += 4) {
+    const c = p(i);
+    const fin = p(i + 2);
+    for (let k = finos.length ? 1 : 0; k <= 200; k++) {
+      const t = k / 200;
+      const u = 1 - t;
+      const en = (q: 'x' | 'y') => u ** 3 * a[q] + 3 * u * u * t * b[q] + 3 * u * t * t * c[q] + t ** 3 * fin[q];
+      const x = en('x');
+      const y = en('y');
+      const antes = finos[finos.length - 1];
+      finos.push({ x, y, d: antes ? antes.d + Math.hypot(x - antes.x, y - antes.y) : 0 });
+    }
+    b = { x: 2 * fin.x - c.x, y: 2 * fin.y - c.y }; // la curva que sigue arranca en la misma dirección
+    a = fin;
+  }
+  const largo = finos[finos.length - 1].d;
+  let j = 1;
+  return Array.from({ length: TRAMOS + 1 }, (_, i) => {
+    const d = (largo * i) / TRAMOS;
+    while (j < finos.length - 1 && finos[j].d < d) j++;
+    const de = finos[j - 1];
+    const k = (d - de.d) / (finos[j].d - de.d);
+    return { x: de.x + (finos[j].x - de.x) * k, y: de.y + (finos[j].y - de.y) * k };
+  });
+})();
 
 // [x %, y %, radio, retraso s]
 const ESTRELLAS: [number, number, number, number][] = [
@@ -33,15 +75,18 @@ type Modo = 'ruta' | 'libre' | 'vuelta';
 type Chispa = { id: number; dx: number; dy: number };
 
 const grados = (r: number) => (r * 180) / Math.PI;
+const quieta = () => document.documentElement.dataset.movimiento === 'off';
 const giroCorto = (de: number, a: number) => ((((a - de) % 360) + 540) % 360) - 180;
 
 function Nave() {
-  const ruta = useRef<SVGPathElement>(null);
   const posEl = useRef<HTMLDivElement>(null);
   const rotEl = useRef<HTMLDivElement>(null);
   const topEl = useRef<HTMLDivElement>(null);
   const lienzo = useRef<HTMLCanvasElement>(null);
+  const lienzo3d = useRef<HTMLCanvasElement>(null);
+  const lienzoNave = useRef<HTMLCanvasElement>(null);
   const combate = useRef<Combate | null>(null);
+  const piloto = useRef<Piloto | null>(null);
   const tocarRef = useRef<() => void>(() => {});
   const dispararRef = useRef<(x: number, y: number) => void>(() => {});
   const { scrollYProgress } = useScroll();
@@ -51,12 +96,14 @@ function Nave() {
   const est = useRef({
     modo: 'ruta' as Modo, x: 0, y: 0, ang: 0, tx: 0, ty: 0, mov: 0, raf: 0,
     apunta: null as { ang: number; hasta: number } | null, regresa: false, ultimoDisparo: 0, disparado: false,
+    acrobacia: 0, tresD: false,
   });
   const [libre, setLibre] = useState(false);
   const [girando, setGirando] = useState(false);
   const [encima, setEncima] = useState(false);
   const [chispas, setChispas] = useState<Chispa[]>([]);
-  const [aviso, setAviso] = useState(false);
+  const [aviso, setAviso] = useState<TipoBlanco | null>(null);
+  const [nave3d, setNave3d] = useState(false);
   // En pantallas tactiles se "toca", no se hace clic
   const [tactil] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches);
   const [lang, setLang] = useState<'es' | 'en'>(document.documentElement.lang === 'en' ? 'en' : 'es');
@@ -69,13 +116,15 @@ function Nave() {
 
   // Punto de la ruta que corresponde a un avance (0 a 1), en pixeles de pantalla
   const puntoRuta = (v: number) => {
-    const path = ruta.current;
-    if (!path) return null;
-    const largo = path.getTotalLength();
-    const t = Math.max(0, Math.min(1, v)) * largo;
-    const p = path.getPointAtLength(t);
-    const a = path.getPointAtLength(Math.max(0, t - 5));
-    const b = path.getPointAtLength(Math.min(largo, t + 5));
+    const en = (k: number) => {
+      const i = Math.min(TRAMOS - 1, Math.floor(k));
+      const [de, hasta] = [PUNTOS[i], PUNTOS[i + 1]];
+      return { x: de.x + (hasta.x - de.x) * (k - i), y: de.y + (hasta.y - de.y) * (k - i) };
+    };
+    const t = Math.max(0, Math.min(1, v)) * TRAMOS;
+    const p = en(t);
+    const a = en(Math.max(0, t - 1));
+    const b = en(Math.min(TRAMOS, t + 1));
     const w = window.innerWidth;
     const h = window.innerHeight;
     return {
@@ -90,12 +139,24 @@ function Nave() {
     if (posEl.current) posEl.current.style.transform = `translate(${e.x}px, ${e.y}px)`;
     if (rotEl.current) rotEl.current.style.transform = `rotate(${e.ang}deg)`;
     if (topEl.current) topEl.current.style.transform = `translate(${e.x}px, ${e.y}px)`;
+    piloto.current?.mover();
   };
 
   const detener = () => cancelAnimationFrame(est.current.raf);
 
   const bucle = () => {
     const e = est.current;
+    if (quieta()) {
+      // en pausa no vuela: queda en su ruta
+      const r = puntoRuta(progreso.get());
+      Object.assign(e, r);
+      e.modo = 'ruta';
+      e.apunta = null;
+      e.regresa = false;
+      setLibre(false);
+      pintar();
+      return;
+    }
     if (e.modo === 'libre') {
       // Se coloca a 90 px del cursor, del lado por el que llegó, y lo mira
       const dx = e.x - e.tx;
@@ -110,14 +171,10 @@ function Nave() {
       if (performance.now() - e.mov > 9000) volver();
     } else if (e.modo === 'vuelta') {
       const r = puntoRuta(progreso.get());
-      if (r) {
-        e.x += (r.x - e.x) * 0.08;
-        e.y += (r.y - e.y) * 0.08;
-        e.ang += giroCorto(e.ang, r.ang) * 0.1;
-        if (Math.hypot(r.x - e.x, r.y - e.y) < 6) e.modo = 'ruta';
-      } else {
-        e.modo = 'ruta';
-      }
+      e.x += (r.x - e.x) * 0.08;
+      e.y += (r.y - e.y) * 0.08;
+      e.ang += giroCorto(e.ang, r.ang) * 0.1;
+      if (Math.hypot(r.x - e.x, r.y - e.y) < 6) e.modo = 'ruta';
     } else {
       // En su ruta: gira hacia donde dispara y, al terminar, retoma el rumbo de la ruta
       if (e.apunta) {
@@ -130,13 +187,9 @@ function Nave() {
       }
       if (!e.apunta && e.regresa) {
         const r = puntoRuta(progreso.get());
-        if (r) {
-          const d = giroCorto(e.ang, r.ang);
-          e.ang += d * 0.16;
-          if (Math.abs(d) < 0.6) { e.ang = r.ang; e.regresa = false; }
-        } else {
-          e.regresa = false;
-        }
+        const d = giroCorto(e.ang, r.ang);
+        e.ang += d * 0.16;
+        if (Math.abs(d) < 0.6) { e.ang = r.ang; e.regresa = false; }
       }
     }
     pintar();
@@ -158,7 +211,6 @@ function Nave() {
       const e = est.current;
       if (e.modo !== 'ruta') return;
       const r = puntoRuta(v);
-      if (!r) return;
       e.x = r.x; e.y = r.y;
       if (!e.apunta && !e.regresa) e.ang = r.ang; // si esta apuntando, el giro lo lleva el bucle
       pintar();
@@ -179,11 +231,11 @@ function Nave() {
   // detras del contenido, la cercania se mide aqui y no con eventos del elemento;
   // un enlace, boton o campo nunca cuenta como toque a la nave ni como disparo.
   useEffect(() => {
-    const esInteractivo = (el: Element | null) =>
-      !!el?.closest?.('a, button, input, select, textarea, summary, label, [role="button"], [contenteditable="true"]');
+    const CONTROL = 'a, button, input, select, textarea, summary, label, [role="button"], [contenteditable="true"]';
+    const esInteractivo = (el: Element | null) => !!el?.closest?.(`${CONTROL}, [data-sin-disparo]`);
     const cerca = (ev: MouseEvent | PointerEvent) => {
       const e = est.current;
-      if (Math.hypot(ev.clientX - e.x, ev.clientY - e.y) > 52) return false;
+      if (Math.hypot(ev.clientX - e.x, ev.clientY - e.y) > (e.tresD ? 62 : 52)) return false;
       return !esInteractivo(ev.target as Element | null);
     };
     const mover = (ev: PointerEvent) => {
@@ -191,7 +243,7 @@ function Nave() {
       e.tx = ev.clientX;
       e.ty = ev.clientY;
       e.mov = performance.now();
-      const sobre = cerca(ev);
+      const sobre = !quieta() && cerca(ev);
       setEncima((prev) => (prev === sobre ? prev : sobre));
       document.body.classList.toggle('sobre-nave', sobre);
     };
@@ -206,14 +258,20 @@ function Nave() {
       toque = null;
       if (!t0 || t0.id !== ev.pointerId) return;
       if (Math.hypot(ev.clientX - t0.x, ev.clientY - t0.y) > 10 || performance.now() - t0.t > 800) return;
-      if (cerca(ev)) { tocarRef.current(); return; }
+      if (quieta()) return; // en pausa ni se pilotea ni se dispara
+      // si lo que se toca es algo que vuela junto a la nave, es un disparo
+      const junto = cerca(ev);
+      if (junto && !combate.current?.hayBlanco(ev.clientX, ev.clientY)) { tocarRef.current(); return; }
       // Dispara con cualquier toque en zona libre. No cuenta un enlace o boton, un
       // texto recien seleccionado ni algo con cursor de mano (tarjetas que se abren al tocarlas).
+      // Las escenas 3D (data-sin-disparo) se manejan solas, salvo que se toque algo que vuela.
       const el = ev.target as Element | null;
-      if (!el || esInteractivo(el)) return;
-      if (document.documentElement.dataset.movimiento === 'off') return;
+      if (!el || el.closest(CONTROL)) return;
+      const escena = el.closest('[data-sin-disparo]');
+      if (escena && !combate.current?.hayBlanco(ev.clientX, ev.clientY)) return;
       if (window.getSelection()?.toString()) return;
-      if (getComputedStyle(el).cursor === 'pointer') return;
+      // (junto a la nave el cursor siempre es de mano: ahí no dice nada)
+      if (!escena && !junto && getComputedStyle(el).cursor === 'pointer') return;
       dispararRef.current(ev.clientX, ev.clientY);
     };
     const cancelar = () => { toque = null; };
@@ -236,34 +294,78 @@ function Nave() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Disparos y asteroides. El lienzo va encima del contenido pero sin recibir clics; la
-  // nave solo le da su posicion y su rumbo. Un aviso unico anuncia el primer asteroide
-  // para que se sepa que se puede disparar.
+  // Disparos y lo que cruza la pantalla. El lienzo va encima del contenido pero sin
+  // recibir clics; la nave solo le da su posicion y su rumbo. Un aviso anuncia lo
+  // primero que pasa (y las novedades: el gigante y el ovni).
   useEffect(() => {
     const el = lienzo.current;
     if (!el) return;
-    let avisado = false;
+    const vistos = new Set<TipoBlanco>();
     let quitarAviso = 0;
     const c = crearCombate({
       lienzo: el,
-      nave: () => ({ x: est.current.x, y: est.current.y, ang: est.current.ang }),
-      pausado: () => document.documentElement.dataset.movimiento === 'off',
-      alCambiar: (n) => {
-        if (n > 0 && !avisado && !est.current.disparado) {
-          avisado = true;
-          setAviso(true);
-          quitarAviso = window.setTimeout(() => setAviso(false), 7000);
-        }
+      nave: () => {
+        const e = est.current;
+        const ancho = lienzoNave.current?.clientWidth ?? 0;
+        return { x: e.x, y: e.y, ang: e.ang, nariz: e.tresD && ancho ? ancho * 0.39 : 36 };
+      },
+      pausado: quieta,
+      alAparecer: (tipo) => {
+        if (vistos.has(tipo)) return;
+        const primero = vistos.size === 0 && !est.current.disparado;
+        vistos.add(tipo);
+        if (!primero && tipo !== 'gigante' && tipo !== 'ovni') return;
+        window.clearTimeout(quitarAviso);
+        setAviso(tipo);
+        quitarAviso = window.setTimeout(() => setAviso(null), 6500);
       },
     });
     combate.current = c;
-    const lanzar = () => c.lanzarAsteroide();
+    const lanzar = () => c.lanzar('roca');
     window.addEventListener('lanzar-asteroide', lanzar);
+    // Los modelos 3D se cargan cuando la página ya está lista; lo primero llega
+    // a los pocos segundos y para entonces suelen estar
+    let vivo = true;
+    const cargar3d = window.setTimeout(() => {
+      import('./espacio3d/flota')
+        .then(({ crearFlota }) => (vivo && lienzo3d.current ? crearFlota(lienzo3d.current, () => vivo) : null))
+        .then((vista) => {
+          if (!vista || !vivo) { vista?.destruir(); return; }
+          c.usar3D(vista);
+          // si el equipo le quita el 3D (un celular guarda pocos a la vez), sigue con los de trazo
+          lienzo3d.current?.addEventListener('webglcontextlost', () => { if (vivo) c.usar3D(null); }, { once: true });
+        })
+        .catch(() => {});
+    }, 2500);
     return () => {
+      vivo = false;
+      window.clearTimeout(cargar3d);
       window.removeEventListener('lanzar-asteroide', lanzar);
       window.clearTimeout(quitarAviso);
       c.destruir();
       combate.current = null;
+    };
+  }, []);
+
+  // La nave 3D; hasta que carga (o sin WebGL) se ve la de trazo
+  useEffect(() => {
+    let vivo = true;
+    mostrada
+      .then(() => import('./espacio3d/estudio'))
+      .then(({ pilotar }) => enFila(() => 1, async () => {
+        if (!vivo || !lienzoNave.current) return;
+        piloto.current = pilotar(
+          lienzoNave.current,
+          () => ({ x: est.current.x, y: est.current.y, ang: est.current.ang, acrobacia: est.current.acrobacia }),
+          () => { if (vivo) { est.current.tresD = true; setNave3d(true); } },
+        );
+        await piloto.current?.lista;
+      }))
+      .catch(() => {});
+    return () => {
+      vivo = false;
+      piloto.current?.quitar();
+      piloto.current = null;
     };
   }, []);
 
@@ -274,7 +376,7 @@ function Nave() {
     if (!c || ahora - e.ultimoDisparo < 140) return;
     e.ultimoDisparo = ahora;
     e.disparado = true;
-    setAviso(false);
+    setAviso(null);
     // En su ruta la nave gira hacia el blanco; en modo libre ya mira al cursor
     if (e.modo === 'ruta') {
       e.apunta = { ang: c.apuntar(x, y), hasta: ahora + 450 };
@@ -290,6 +392,7 @@ function Nave() {
   const alTocar = () => {
     const e = est.current;
     // Pirueta y chispas
+    e.acrobacia = performance.now();
     setGirando(false);
     requestAnimationFrame(() => setGirando(true));
     window.setTimeout(() => setGirando(false), 1000);
@@ -317,40 +420,58 @@ function Nave() {
 
   tocarRef.current = alTocar;
 
+  const disparo = lang === 'es' ? (tactil ? 'toca para dispararle' : 'haz clic para dispararle') : (tactil ? 'tap to shoot it' : 'click to shoot it');
   const texto = {
-    es: { pista: libre ? 'Haz clic para soltarme' : '¡Haz clic y píloteame!', soltar: 'Devolver la nave a su ruta', etiqueta: 'Nave espacial: haz clic para pilotarla', asteroide: tactil ? 'Pasa un asteroide: toca para dispararle' : 'Pasa un asteroide: haz clic para dispararle' },
-    en: { pista: libre ? 'Click to let me go' : 'Click and fly me!', soltar: 'Send the ship back to its route', etiqueta: 'Spaceship: click to fly it', asteroide: tactil ? 'An asteroid is passing: tap to shoot it' : 'An asteroid is passing: click to shoot it' },
+    es: {
+      pista: libre ? 'Haz clic para soltarme' : '¡Haz clic y pilotéame!', soltar: 'Devolver la nave a su ruta',
+      avisos: {
+        roca: `Pasa un asteroide: ${disparo}`, cometa: `Pasa un cometa: ${disparo}`, satelite: `Pasa un satélite viejo: ${disparo}`,
+        gigante: 'Asteroide gigante: rómpelo parte por parte', ovni: '¡Un ovni! Necesita tres disparos',
+      },
+    },
+    en: {
+      pista: libre ? 'Click to let me go' : 'Click and fly me!', soltar: 'Send the ship back to its route',
+      avisos: {
+        roca: `An asteroid is passing: ${disparo}`, cometa: `A comet is passing: ${disparo}`, satelite: `An old satellite drifts by: ${disparo}`,
+        gigante: 'Giant asteroid: break it piece by piece', ovni: 'A UFO! It takes three hits',
+      },
+    },
   }[lang];
 
   return (
     <>
-      {/* Capa de fondo: la nave va detras del contenido y no tapa el texto */}
-      <div aria-hidden="true" className="fixed inset-0 -z-10 pointer-events-none text-brand">
-        {/* Copia invisible de la ruta, para calcular donde va la nave */}
-        <svg viewBox="0 0 1000 1000" width="0" height="0" className="absolute">
-          <path ref={ruta} d={RUTA} fill="none" />
-        </svg>
-
+      {/* Capa de fondo: la nave va detras del contenido y no tapa el texto. Queda un
+          poco por delante del resto del fondo y de la franja oscura de Proyectos */}
+      <div aria-hidden="true" className="fixed inset-0 -z-[8] pointer-events-none print:hidden text-brand">
         <div ref={posEl} className="absolute left-0 top-0 will-change-transform">
           <div className="-translate-x-1/2 -translate-y-1/2 relative w-[96px] h-[64px] flex items-center justify-center">
-            <div ref={rotEl} className={`absolute inset-0 flex items-center justify-center ${girando ? 'nave-pirueta' : ''}`}>
-              <svg
-                viewBox="-40 -26 80 52"
-                width="92"
-                height="60"
-                className={`nave-bob overflow-visible transition-[filter,scale] duration-200 ${encima ? 'scale-[1.18] nave-caliente' : ''}`}
-                style={{ opacity: 0.85 }}
-              >
-                <NaveTrazo />
-              </svg>
+            {!nave3d && (
+              <div ref={rotEl} className={`absolute inset-0 flex items-center justify-center ${girando ? 'nave-pirueta' : ''}`}>
+                <svg
+                  viewBox="-40 -26 80 52"
+                  width="92"
+                  height="60"
+                  className={`nave-bob overflow-visible transition-[filter,scale] duration-200 ${encima ? 'scale-[1.18] nave-caliente' : ''}`}
+                  style={{ opacity: 0.85 }}
+                >
+                  <NaveTrazo />
+                </svg>
+              </div>
+            )}
+            <div className="nave-bob absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
+              <canvas
+                ref={lienzoNave}
+                className={`block w-[96px] h-[96px] sm:w-[164px] sm:h-[164px] transition-[filter,scale] duration-200 ${encima ? 'scale-[1.14] nave-caliente' : ''} ${nave3d ? '' : 'opacity-0'}`}
+              />
             </div>
           </div>
         </div>
       </div>
 
-      {/* Capa superior, sin clics: asteroides y disparos (encima del contenido, debajo de
-          la barra), la pista, las chispas y el boton para soltarla */}
-      <div className="fixed inset-0 z-50 pointer-events-none text-brand">
+      {/* Capa superior, sin clics: lo que cruza y los disparos (encima del contenido,
+          debajo de la barra), la pista, las chispas y el boton para soltarla */}
+      <div className="fixed inset-0 z-50 pointer-events-none print:hidden text-brand">
+        <canvas ref={lienzo3d} aria-hidden="true" className="absolute inset-0 w-full h-full" />
         <canvas ref={lienzo} aria-hidden="true" className="absolute inset-0 w-full h-full" />
         <div ref={topEl} className="absolute left-0 top-0 will-change-transform">
           {chispas.map((c) => (
@@ -368,7 +489,7 @@ function Nave() {
             aria-hidden="true"
             className={`fixed left-5 ${libre ? 'bottom-[4.5rem]' : 'bottom-5'} max-w-[calc(100vw-6.5rem)] rounded-full bg-gray-900 text-white dark:bg-white dark:text-gray-900 text-[13px] sm:text-sm font-semibold leading-tight px-4 py-2 shadow-lg`}
           >
-            {texto.asteroide}
+            {texto.avisos[aviso]}
           </div>
         )}
 
@@ -387,27 +508,78 @@ function Nave() {
 }
 
 // --- Fondo ---------------------------------------------------------------------
-export function FondoEspacial() {
+// La luna y Saturno van detrás del contenido. Cuando les pasa texto por encima se
+// atenúan para que se lea, y al quedar libres vuelven a verse.
+function useAtenuar() {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    let reloj = 0;
+    let final = 0;
+    // la barra no cuenta: tiene su propio fondo
+    const conTexto = (el: Element | null) => !!el && !el.closest('nav') && [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && !!n.nodeValue?.trim());
+    // una cuadrícula de puntos, con los bordes incluidos
+    const tapado = (r: DOMRect) => {
+      const filas = Math.ceil(r.height / 14);
+      const columnas = Math.ceil(r.width / 26);
+      for (let i = 0; i <= filas; i++) {
+        for (let j = 0; j <= columnas; j++) {
+          if (conTexto(document.elementFromPoint(r.left + (r.width * j) / columnas, r.top + (r.height * i) / filas))) return true;
+        }
+      }
+      return false;
+    };
+    const mirar = () => {
+      reloj = 0;
+      if (ref.current) ref.current.toggleAttribute('data-tapado', tapado(ref.current.getBoundingClientRect()));
+    };
+    const pedir = () => {
+      if (!reloj) reloj = window.setTimeout(mirar, 110);
+      // lo que entra con animación termina de acomodarse después de parar
+      window.clearTimeout(final);
+      final = window.setTimeout(mirar, 900);
+    };
+    pedir();
+    window.addEventListener('scroll', pedir, { passive: true });
+    window.addEventListener('resize', pedir);
+    // al cambiar de página o cargar algo cambia el alto del documento
+    const alto = new ResizeObserver(pedir);
+    alto.observe(document.body);
+    return () => {
+      window.clearTimeout(reloj);
+      window.clearTimeout(final);
+      window.removeEventListener('scroll', pedir);
+      window.removeEventListener('resize', pedir);
+      alto.disconnect();
+    };
+  }, []);
+  return ref;
+}
+
+export function FondoEspacial({ nave }: { nave: boolean }) {
   const { scrollYProgress } = useScroll();
   const yLuna = useTransform(scrollYProgress, [0, 1], ['0vh', '-45vh']);
   const yPlaneta = useTransform(scrollYProgress, [0, 1], ['0vh', '-25vh']);
+  const luna = useAtenuar();
+  const planeta = useAtenuar();
 
   return (
     <>
-      <div aria-hidden="true" className="fixed inset-0 -z-10 overflow-hidden pointer-events-none text-gray-900 dark:text-white">
+      <div aria-hidden="true" className="fixed inset-0 -z-10 overflow-hidden pointer-events-none print:hidden text-gray-900 dark:text-white">
         {/* Ruta punteada de la nave */}
-        <svg viewBox="0 0 1000 1000" preserveAspectRatio="none" className="absolute inset-0 w-full h-full">
-          <path
-            d={RUTA}
-            fill="none"
-            stroke="currentColor"
-            strokeOpacity="0.13"
-            strokeWidth="1.3"
-            strokeDasharray="2 10"
-            strokeLinecap="round"
-            vectorEffect="non-scaling-stroke"
-          />
-        </svg>
+        {nave && (
+          <svg viewBox="0 0 1000 1000" preserveAspectRatio="none" className="absolute inset-0 w-full h-full">
+            <path
+              d={RUTA}
+              fill="none"
+              stroke="currentColor"
+              strokeOpacity="0.13"
+              strokeWidth="1.3"
+              strokeDasharray="2 10"
+              strokeLinecap="round"
+              vectorEffect="non-scaling-stroke"
+            />
+          </svg>
+        )}
 
         {/* Estrellas */}
         <svg className="absolute inset-0 w-full h-full">
@@ -417,32 +589,36 @@ export function FondoEspacial() {
         </svg>
 
         {/* Luna */}
-        <motion.div style={{ y: yLuna }} className="absolute right-[5vw] top-[16vh] w-[96px] sm:w-[150px] opacity-[0.55]">
-          <svg viewBox="0 0 160 160" className="w-full h-auto" fill="none" stroke="currentColor" strokeWidth="1.3">
-            <circle cx="80" cy="80" r="62" fill="currentColor" fillOpacity="0.045" strokeOpacity="0.4" />
-            <path d="M80 18a62 62 0 0 1 0 124a46 62 0 0 0 0 -124z" fill="currentColor" fillOpacity="0.06" stroke="none" />
-            <circle cx="58" cy="62" r="11" strokeOpacity="0.28" />
-            <circle cx="96" cy="100" r="15" strokeOpacity="0.28" />
-            <circle cx="104" cy="50" r="6" strokeOpacity="0.28" />
-            <circle cx="62" cy="108" r="5" strokeOpacity="0.28" />
-          </svg>
+        <motion.div ref={luna} style={{ y: yLuna }} className="absolute right-[5vw] top-[16vh] w-[96px] sm:w-[150px] opacity-50 sm:opacity-70 data-tapado:opacity-[0.12] dark:data-tapado:opacity-[0.22] transition-opacity duration-500">
+          <Planeta3D cuerpo="luna" className="w-full aspect-square">
+            <svg viewBox="0 0 160 160" className="absolute inset-0 w-full h-full" fill="none" stroke="currentColor" strokeWidth="1.3">
+              <circle cx="80" cy="80" r="62" fill="currentColor" fillOpacity="0.045" strokeOpacity="0.4" />
+              <path d="M80 18a62 62 0 0 1 0 124a46 62 0 0 0 0 -124z" fill="currentColor" fillOpacity="0.06" stroke="none" />
+              <circle cx="58" cy="62" r="11" strokeOpacity="0.28" />
+              <circle cx="96" cy="100" r="15" strokeOpacity="0.28" />
+              <circle cx="104" cy="50" r="6" strokeOpacity="0.28" />
+              <circle cx="62" cy="108" r="5" strokeOpacity="0.28" />
+            </svg>
+          </Planeta3D>
         </motion.div>
 
         {/* Planeta con anillo */}
-        <motion.div style={{ y: yPlaneta }} className="absolute left-[4vw] top-[62vh] w-[110px] sm:w-[170px] opacity-[0.45]">
-          <svg viewBox="0 0 200 140" className="w-full h-auto" fill="none" stroke="currentColor" strokeWidth="1.3">
-            <circle cx="100" cy="70" r="38" fill="currentColor" fillOpacity="0.045" strokeOpacity="0.4" />
-            <path d="M70 58q30 10 60 0M66 76q34 12 68 0" strokeOpacity="0.22" />
-            <ellipse cx="100" cy="70" rx="86" ry="20" transform="rotate(-16 100 70)" strokeOpacity="0.4" />
-          </svg>
+        <motion.div ref={planeta} style={{ y: yPlaneta }} className="absolute left-[3vw] top-[62vh] w-[120px] sm:w-[220px] opacity-40 sm:opacity-60 data-tapado:opacity-[0.12] dark:data-tapado:opacity-20 transition-opacity duration-500">
+          <Planeta3D cuerpo="saturno" className="w-full aspect-[2/1]">
+            <svg viewBox="0 0 200 140" className="absolute inset-0 w-full h-full" fill="none" stroke="currentColor" strokeWidth="1.3">
+              <circle cx="100" cy="70" r="38" fill="currentColor" fillOpacity="0.045" strokeOpacity="0.4" />
+              <path d="M70 58q30 10 60 0M66 76q34 12 68 0" strokeOpacity="0.22" />
+              <ellipse cx="100" cy="70" rx="86" ry="20" transform="rotate(-16 100 70)" strokeOpacity="0.4" />
+            </svg>
+          </Planeta3D>
         </motion.div>
 
         {/* Cometas ocasionales */}
-        <span className="cometa" style={{ top: '14%', animationDelay: '2s' }} />
-        <span className="cometa" style={{ top: '48%', animationDelay: '9s', animationDuration: '13s' }} />
+        {nave && <span className="cometa" style={{ top: '14%', animationDelay: '2s' }} />}
+        {nave && <span className="cometa" style={{ top: '48%', animationDelay: '9s', animationDuration: '13s' }} />}
       </div>
 
-      <Nave />
+      {nave && <Nave />}
     </>
   );
 }

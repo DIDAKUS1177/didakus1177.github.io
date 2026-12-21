@@ -103,7 +103,7 @@ const InstituteLogo = ({ institute, className = 'h-6 max-w-[110px]' }: { institu
   return <span className={`font-black tracking-tighter ${textStyle || 'text-gray-500 dark:text-gray-300'}`}>{institute}</span>;
 };
 
-const SITE_URL = 'https://didakus1177.github.io/';
+const SITE_URL = 'https://didakus-portafolio.web.app/';
 const CV_PDF = '/Diego_Hernandez_Blanco_Hoja_de_Vida.pdf';
 
 // Certificacion de idioma. Los puntajes salen de la constancia oficial del
@@ -379,7 +379,9 @@ const EDUCATION = [
   {
     logo: 'IPN',
     title: 'Maestría en Informática',
+    en: "Master's Degree in Informatics",
     highlights: ['Investigación aplicada', 'Sistemas inteligentes', 'Ingeniería de software', 'Datos a gran escala'],
+    highlightsEn: ['Applied research', 'Intelligent systems', 'Software engineering', 'Large-scale data'],
     institute: 'Instituto Politécnico Nacional (IPN) · México',
     years: '2026 – 2028',
     status: { es: 'En curso', en: 'In progress' },
@@ -391,7 +393,9 @@ const EDUCATION = [
   {
     logo: 'SENA',
     title: 'Tecnólogo en Aplicaciones para Cloud',
+    en: 'Technologist Degree in Cloud Applications',
     highlights: ['Arquitecturas escalables', 'Contenedores y Docker', 'Servicios administrados', 'Integración continua', 'Despliegue en la nube'],
+    highlightsEn: ['Scalable architectures', 'Containers and Docker', 'Managed services', 'Continuous integration', 'Cloud deployment'],
     institute: 'SENA',
     years: '2025 – 2026',
     status: { es: 'En certificación', en: 'Awaiting certification' },
@@ -403,7 +407,9 @@ const EDUCATION = [
   {
     logo: 'SENA',
     title: 'Tecnólogo en Análisis y Desarrollo de Sistemas de Información',
+    en: 'Technologist Degree in Information Systems Analysis and Development',
     highlights: ['Desarrollo en Power BI', 'AppSheet y low-code', 'Modelado de bases de datos', 'SQL', 'Ciclo de vida del software', 'Análisis de requisitos'],
+    highlightsEn: ['Power BI development', 'AppSheet and low-code', 'Database modeling', 'SQL', 'Software life cycle', 'Requirements analysis'],
     institute: 'SENA',
     years: '2022 – 2024',
     status: null,
@@ -415,7 +421,9 @@ const EDUCATION = [
   {
     logo: 'UPTC',
     title: 'Especialización en Gestión de la Productividad y Mejoramiento Continuo',
+    en: 'Postgraduate Specialization in Productivity Management and Continuous Improvement',
     highlights: ['Lean Manufacturing', 'Six Sigma', 'Kaizen', 'Indicadores de productividad', 'Estandarización de procesos'],
+    highlightsEn: ['Lean Manufacturing', 'Six Sigma', 'Kaizen', 'Productivity indicators', 'Process standardization'],
     institute: 'Universidad Pedagógica y Tecnológica de Colombia (UPTC)',
     years: '2023 – 2024',
     status: null,
@@ -427,7 +435,9 @@ const EDUCATION = [
   {
     logo: 'UPTC',
     title: 'Ingeniería Metalúrgica',
+    en: 'Metallurgical Engineering',
     highlights: ['Grupo de investigación INCITEMA', 'Grupo GIMEP', 'Metalurgia extractiva', 'Ensayos no destructivos (END)', 'Ciencia de materiales', 'Siderurgia', 'Caracterización de materiales', 'Integridad de activos'],
+    highlightsEn: ['INCITEMA research group', 'GIMEP group', 'Extractive metallurgy', 'Non-destructive testing (NDT)', 'Materials science', 'Steelmaking', 'Materials characterization', 'Asset integrity'],
     institute: 'Universidad Pedagógica y Tecnológica de Colombia (UPTC)',
     years: '2018 – 2023',
     status: null,
@@ -482,7 +492,9 @@ export const Resume: React.FC<ResumeProps> = ({ onBack, lang }) => {
           <div>
             <h1 className="font-display text-[clamp(2.4rem,6vw,4.6rem)] leading-[0.98] tracking-tight mb-4">Diego Alejandro <span className="italic text-brand">Hernández Blanco</span></h1>
             <h2 className="text-xs md:text-sm uppercase tracking-[0.18em] text-gray-600 dark:text-gray-400 font-medium mb-6 leading-relaxed">
-              Desarrollador de Software | Ingeniero Metalúrgico | Data Scientist | Especialista en Mejora Continua
+              {lang === 'es'
+                ? 'Desarrollador de Software | Ingeniero Metalúrgico | Data Scientist | Especialista en Mejora Continua'
+                : 'Software Developer | Metallurgical Engineer | Data Scientist | Continuous Improvement Specialist'}
             </h2>
             <div className="flex flex-wrap gap-4 text-gray-600 dark:text-gray-400 text-sm mb-6">
               <span className="inline-flex items-center gap-1.5"><MapPin size={15} /> Ciudad de México (CDMX)</span>
@@ -584,7 +596,7 @@ export const Resume: React.FC<ResumeProps> = ({ onBack, lang }) => {
             {EDUCATION.map((e) => (
               <div key={e.title} className="glass p-6 rounded-2xl flex flex-col">
                 <div className="flex items-start justify-between gap-3 mb-2">
-                  <h4 className="font-display text-xl font-normal leading-snug">{e.title}</h4>
+                  <h4 className="font-display text-xl font-normal leading-snug">{lang === 'es' ? e.title : e.en}</h4>
                   {e.status && (
                     <span className="shrink-0 text-[9px] font-black uppercase tracking-widest text-blue-700 dark:text-blue-300 bg-blue-500/10 border border-blue-500/30 px-2 py-1 rounded-full">
                       {lang === 'es' ? e.status.es : e.status.en}
@@ -601,7 +613,7 @@ export const Resume: React.FC<ResumeProps> = ({ onBack, lang }) => {
                   {lang === 'es' ? e.desc.es : e.desc.en}
                 </p>
                 <div className="flex flex-wrap gap-1.5 mt-auto">
-                  {e.highlights.map((h) => (
+                  {(lang === 'es' ? e.highlights : e.highlightsEn).map((h) => (
                     <span
                       key={h}
                       className="px-2.5 py-1 rounded-full bg-brand/8 dark:bg-brand/12 border border-brand/25 text-[10px] font-bold text-brand uppercase tracking-wide"
@@ -675,12 +687,12 @@ export const Resume: React.FC<ResumeProps> = ({ onBack, lang }) => {
                     tema. */}
                 <thead className="bg-gray-100 dark:bg-white/5 text-gray-500 dark:text-gray-400 font-bold uppercase text-[10px] tracking-wider">
                   <tr>
-                    <th className="p-4">Temática</th>
-                    <th className="p-4">Curso</th>
-                    <th className="p-4">Instituto</th>
-                    <th className="p-4">Tipo</th>
-                    <th className="p-4">Horas</th>
-                    <th className="p-4">Fecha</th>
+                    <th className="p-4">{lang === 'es' ? 'Temática' : 'Topic'}</th>
+                    <th className="p-4">{lang === 'es' ? 'Curso' : 'Course'}</th>
+                    <th className="p-4">{lang === 'es' ? 'Instituto' : 'Institute'}</th>
+                    <th className="p-4">{lang === 'es' ? 'Tipo' : 'Type'}</th>
+                    <th className="p-4">{lang === 'es' ? 'Horas' : 'Hours'}</th>
+                    <th className="p-4">{lang === 'es' ? 'Fecha' : 'Date'}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-200 dark:divide-white/5">
