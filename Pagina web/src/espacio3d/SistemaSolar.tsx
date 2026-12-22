@@ -1,11 +1,11 @@
 // El sistema solar del portafolio: cada planeta es un proyecto y la Tierra lleva
 // a los tres países. Al tocar uno la cámara viaja hasta él, lo escanea y aparece
 // un panel con lo que se encontró ahí; desde el panel se va a la tarjeta o al
-// planeta vecino. No tiene marco: se funde con el fondo. La escena (three) se
-// carga aparte para no frenar la página.
+// planeta vecino. Si nadie lo toca, hace solo un recorrido por los proyectos. No tiene
+// marco: se funde con el fondo. La escena (three) se carga aparte para no frenar la página.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowDown, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { ArrowDown, ChevronLeft, ChevronRight, Pause, Play, X } from 'lucide-react';
 import { ALTO_SISTEMA, DESTINOS, irA, type DestinoId } from './destinos';
 import { distancia, enFila } from './fila';
 import type { Sistema } from './sistema';
@@ -36,6 +36,9 @@ const NOMBRES: Partial<Record<DestinoId, { es: string; en: string }>> = {
   oberon: { es: 'Oberón', en: 'Oberon' },
 };
 const PAISES = ['España', 'México', 'Colombia'];
+// Las paradas del recorrido, en el mismo orden de las tarjetas de abajo
+const PARADAS: DestinoId[] = ['jupiter', 'urano', 'titania', 'oberon', 'saturno', 'neptuno', 'titan', 'venus', 'marte'];
+const ESPERA_GUIA = 6500; // ms sin tocar nada antes de arrancar solo
 const PAISES_EN: Record<string, string> = { España: 'Spain', México: 'Mexico', Colombia: 'Colombia' };
 
 function irADestino(id: DestinoId) {
@@ -59,6 +62,10 @@ export default function SistemaSolar({ lang, bandera, fichas }: Props) {
   const [encontrado, setEncontrado] = useState<DestinoId | null>(null);
   // mismo corte que la escena: por debajo de 640 px el panel va abajo
   const [angosto, setAngosto] = useState(false);
+  const banda = useRef<HTMLDivElement>(null);
+  const [guiado, setGuiado] = useState(false);
+  // `solo`: va solo ahora mismo; `tocado`: alguien ya lo usó y no vuelve a arrancar por su cuenta
+  const guia = useRef({ solo: false, tocado: false, parada: 0, reloj: 0 });
 
   useEffect(() => {
     let vivo = true;
@@ -98,6 +105,57 @@ export default function SistemaSolar({ lang, bandera, fichas }: Props) {
     return () => tamano.disconnect();
   }, [estado]);
 
+  const parar = useCallback(() => {
+    window.clearTimeout(guia.current.reloj);
+    guia.current.reloj = 0;
+    guia.current.solo = false;
+    setGuiado(false);
+  }, []);
+  const arrancar = useCallback(() => {
+    if (!sistema.current || pausado()) return;
+    window.clearTimeout(guia.current.reloj);
+    guia.current.solo = true;
+    setGuiado(true);
+    sistema.current.viajar(PARADAS[guia.current.parada]);
+  }, []);
+  // Lo llama la barrita del panel cuando se llena
+  const seguir = () => {
+    if (!guia.current.solo) return;
+    guia.current.parada = (guia.current.parada + 1) % PARADAS.length;
+    if (guia.current.parada) { arrancar(); return; }
+    // dio la vuelta completa: termina en la vista general
+    guia.current.tocado = true;
+    parar();
+    sistema.current?.volver();
+  };
+  // Cualquier toque le devuelve el mando a la persona
+  const tomarMando = (ev: { target: EventTarget }) => {
+    if ((ev.target as Element).closest('[data-guia]')) return;
+    guia.current.tocado = true;
+    parar();
+  };
+  const aplazar = useCallback(() => {
+    const g = guia.current;
+    if (g.solo || !g.reloj) return;
+    window.clearTimeout(g.reloj);
+    g.reloj = window.setTimeout(arrancar, ESPERA_GUIA);
+  }, [arrancar]);
+
+  // El recorrido arranca cuando el sistema se ve casi entero y nadie lo ha tocado
+  useEffect(() => {
+    if (estado !== 'listo' || !banda.current) return;
+    const g = guia.current;
+    const ojo = new IntersectionObserver((datos) => {
+      const parte = datos[datos.length - 1].intersectionRatio;
+      if (parte < 0.3) parar();
+      else if (parte > 0.65 && !g.tocado && !g.solo && !g.reloj && !pausado()) g.reloj = window.setTimeout(arrancar, ESPERA_GUIA);
+    }, { threshold: [0, 0.3, 0.65, 0.9] });
+    ojo.observe(banda.current);
+    const pausa = new MutationObserver(() => { if (pausado()) parar(); });
+    pausa.observe(document.documentElement, { attributes: true, attributeFilter: ['data-movimiento'] });
+    return () => { ojo.disconnect(); pausa.disconnect(); window.clearTimeout(g.reloj); g.reloj = 0; g.solo = false; };
+  }, [estado, arrancar, parar]);
+
   // Escape devuelve a la vista general
   useEffect(() => {
     if (!viajando && !encontrado) return;
@@ -106,15 +164,17 @@ export default function SistemaSolar({ lang, bandera, fichas }: Props) {
     return () => document.removeEventListener('keydown', tecla);
   });
 
-  // El panel recibe el foco al aparecer, para que el lector de pantalla lo lea
-  const alAparecer = useCallback((el: HTMLElement | null) => { el?.focus({ preventScroll: true }); }, []);
+  // El panel recibe el foco al aparecer, para que el lector de pantalla lo lea. En el
+  // recorrido automático no: nadie lo pidió
+  const alAparecer = useCallback((el: HTMLElement | null) => { if (!guia.current.solo) el?.focus({ preventScroll: true }); }, []);
 
   if (estado === 'sin3d') return null;
 
   const texto = {
     es: {
-      titulo: 'Recorre mis proyectos',
-      pista: 'Cada planeta con nombre es un proyecto, y algunas lunas también. Toca uno para viajar hasta él o arrastra para girar.',
+      pista: 'Toca un planeta para viajar hasta él, o arrastra para girar.',
+      guia: 'Recorrido guiado',
+      parar: 'Detener el recorrido',
       cargando: 'Cargando el sistema solar…',
       grupo: 'Sistema solar interactivo: cada planeta con nombre, y algunas lunas, es un proyecto',
       ir: (s: string) => `Viajar a ${s}`,
@@ -131,8 +191,9 @@ export default function SistemaSolar({ lang, bandera, fichas }: Props) {
       pais: (p: string) => p,
     },
     en: {
-      titulo: 'Explore my projects',
-      pista: 'Each labeled planet is a project, and so are some moons. Tap one to fly there, or drag to rotate.',
+      pista: 'Tap a planet to fly there, or drag to rotate.',
+      guia: 'Guided tour',
+      parar: 'Stop the tour',
       cargando: 'Loading the solar system…',
       grupo: 'Interactive solar system: each labeled planet, and some moons, is a project',
       ir: (s: string) => `Fly to ${s}`,
@@ -170,17 +231,38 @@ export default function SistemaSolar({ lang, bandera, fichas }: Props) {
   const boton = 'inline-flex items-center justify-center rounded-full border border-white/20 text-white hover:bg-white/10 hover:border-white/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white transition-colors';
 
   return (
-    <div role="group" aria-label={texto.grupo} data-sin-disparo className={`relative overflow-hidden select-none print:hidden ${ALTO_SISTEMA}`}>
+    <div
+      ref={banda}
+      role="group"
+      aria-label={texto.grupo}
+      data-sin-disparo
+      onPointerDownCapture={tomarMando}
+      onKeyDownCapture={tomarMando}
+      onPointerMove={aplazar}
+      className={`relative overflow-hidden select-none print:hidden ${ALTO_SISTEMA}`}
+    >
       {/* de cerca, el resplandor del Sol llega a los bordes: se desvanece en vez de cortarse */}
       <div ref={contenedor} className="absolute inset-0 [mask-image:linear-gradient(to_bottom,transparent,#000_14%,#000_86%,transparent)]" />
 
-      {/* el título se aparta mientras se está encima de un planeta */}
-      <div
-        style={{ opacity: viajando || encontrado ? 0 : 1 }}
-        className="absolute inset-x-0 top-0 px-4 pointer-events-none text-center transition-opacity duration-500 [text-shadow:0_1px_10px_#05070f,0_0_4px_#05070f]"
-      >
-        <p className="font-display text-2xl sm:text-3xl uppercase tracking-wide text-white">{texto.titulo}</p>
-        <p className="text-[11px] sm:text-xs text-slate-300/80">{texto.pista}</p>
+      {/* la pista se aparta mientras se está encima de un planeta */}
+      <div className="absolute inset-x-0 top-1 z-10 flex flex-col items-center gap-2.5 px-4 text-center pointer-events-none">
+        <p
+          style={{ opacity: viajando || encontrado ? 0 : 1 }}
+          className="text-sm text-balance text-slate-200 transition-opacity duration-500 [text-shadow:0_1px_10px_#05070f,0_0_4px_#05070f]"
+        >
+          {texto.pista}
+        </p>
+        {estado === 'listo' && (guiado || !(viajando || encontrado)) && (
+          <button
+            type="button"
+            data-guia
+            onClick={() => { if (guiado) { guia.current.tocado = true; parar(); } else arrancar(); }}
+            className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-white/25 bg-slate-950/70 px-3.5 py-1.5 text-[13px] font-semibold text-white backdrop-blur-sm transition-colors hover:border-white/60 hover:bg-slate-800/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
+          >
+            {guiado ? <Pause size={14} fill="currentColor" /> : <Play size={14} fill="currentColor" />}
+            {guiado ? texto.parar : texto.guia}
+          </button>
+        )}
       </div>
 
       {estado === 'cargando' && (
@@ -198,7 +280,7 @@ export default function SistemaSolar({ lang, bandera, fichas }: Props) {
             onClick={() => (sistema.current ? sistema.current.viajar(d.id) : irADestino(d.id))}
             aria-label={`${texto.ir(nombre(d.id))}: ${d[lang]}`}
             style={{ opacity: 0 }}
-            className="absolute left-0 top-0 flex items-center gap-1.5 whitespace-nowrap rounded-full border border-white/20 bg-slate-950/70 px-2 sm:px-2.5 py-0.5 sm:py-1 text-[11px] sm:text-[13px] font-semibold text-white shadow-lg backdrop-blur-sm hover:bg-slate-800/90 hover:border-white/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
+            className="absolute left-0 top-0 flex items-center gap-1.5 whitespace-nowrap rounded-full border border-white/20 bg-slate-950/70 px-2 sm:px-2.5 py-[3px] sm:py-1 text-[11px] sm:text-[13px] font-semibold text-white shadow-lg backdrop-blur-sm hover:bg-slate-800/90 hover:border-white/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
           >
             <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: d.color, boxShadow: `0 0 8px 1px ${d.color}` }} />
             {d[lang]}
@@ -226,7 +308,7 @@ export default function SistemaSolar({ lang, bandera, fichas }: Props) {
           </motion.p>
         )}
       </AnimatePresence>
-      <p className="sr-only" aria-live="polite">{viajando && !encontrado ? texto.rumbo(nombre(viajando)) : ''}</p>
+      <p className="sr-only" aria-live="polite">{viajando && !encontrado && !guiado ? texto.rumbo(nombre(viajando)) : ''}</p>
 
       {/* Lo que encontramos: al lado del planeta (o debajo, en pantallas angostas) */}
       <AnimatePresence mode="wait">
@@ -240,15 +322,19 @@ export default function SistemaSolar({ lang, bandera, fichas }: Props) {
             animate={{ opacity: 1, x: 0, y: 0 }}
             exit={{ opacity: 0, x: angosto ? 0 : 16, y: angosto ? 12 : 0 }}
             transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-            className={`absolute z-10 overflow-y-auto rounded-2xl border border-white/15 bg-slate-950/80 text-left text-white shadow-2xl backdrop-blur-md outline-none ${
+            className={`sostiene absolute z-10 overflow-y-auto rounded-2xl border border-white/15 bg-slate-950/80 text-left text-white shadow-2xl backdrop-blur-md outline-none ${
               angosto
                 ? 'inset-x-3 bottom-3 max-h-[50%] p-4'
                 : 'right-[3%] top-1/2 -translate-y-1/2 w-[min(440px,44%)] max-h-[84%] p-5 lg:p-6'
             }`}
           >
-            <span aria-hidden="true" className="absolute inset-x-6 top-0 h-px" style={{ background: `linear-gradient(90deg, transparent, ${destino.color}, transparent)` }} />
+            {guiado ? (
+              <span aria-hidden="true" onAnimationEnd={seguir} className="avanza absolute inset-x-0 top-0 h-[3px] origin-left" style={{ background: destino.color }} />
+            ) : (
+              <span aria-hidden="true" className="absolute inset-x-6 top-0 h-px" style={{ background: `linear-gradient(90deg, transparent, ${destino.color}, transparent)` }} />
+            )}
             <div className="flex items-start gap-3">
-              <p className="flex-1 flex items-center gap-2 text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.2em] text-slate-300">
+              <p className="flex-1 flex items-center gap-2 text-[11px] sm:text-xs font-bold uppercase tracking-[0.2em] text-slate-300">
                 <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: destino.color, boxShadow: `0 0 10px 2px ${destino.color}` }} />
                 {texto.hallazgo(nombre(destino.id))}
               </p>
@@ -264,10 +350,10 @@ export default function SistemaSolar({ lang, bandera, fichas }: Props) {
                     src={ficha.foto}
                     alt=""
                     loading="lazy"
-                    className="mt-4 aspect-[11/5] w-full rounded-lg border border-white/10 object-cover object-top"
+                    className="mt-3 aspect-[11/4] w-full rounded-lg border border-white/10 object-cover object-top [@media(min-height:820px)]:aspect-[11/5]"
                   />
                 )}
-                <div className="mt-3 flex items-center gap-2 text-[10px] sm:text-[11px] font-semibold uppercase tracking-widest text-slate-400">
+                <div className="mt-3 flex items-center gap-2 text-[11px] sm:text-xs font-semibold uppercase tracking-widest text-slate-400">
                   <span className="inline-flex shrink-0">{bandera(ficha.pais)}</span>
                   <span className="truncate">{ficha.cliente} · {ficha.ciudad}</span>
                 </div>
@@ -275,9 +361,9 @@ export default function SistemaSolar({ lang, bandera, fichas }: Props) {
                 <p className={`mt-2 text-[13px] leading-relaxed text-slate-300 ${angosto ? 'line-clamp-3' : 'line-clamp-3 lg:line-clamp-4'}`}>{ficha.desc[lang]}</p>
                 {/* las etiquetas solo caben en el panel alto */}
                 {!angosto && (
-                  <div className="mt-3 hidden lg:flex flex-wrap gap-1.5">
+                  <div className="mt-3 hidden flex-wrap gap-1.5 lg:[@media(min-height:820px)]:flex">
                     {ficha.tags.slice(0, 4).map((tag) => (
-                      <span key={tag} className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-300">
+                      <span key={tag} className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-slate-300">
                         {tag}
                       </span>
                     ))}
@@ -297,7 +383,7 @@ export default function SistemaSolar({ lang, bandera, fichas }: Props) {
                     >
                       <span className="inline-flex shrink-0">{bandera(p)}</span>
                       <span className="font-semibold">{texto.pais(p)}</span>
-                      <span className={angosto ? 'text-[11px] text-slate-400' : 'ml-auto text-xs text-slate-400'}>
+                      <span className={angosto ? 'text-xs text-slate-400' : 'ml-auto text-xs text-slate-400'}>
                         {texto.cuenta(Object.values(fichas).filter((f) => f.pais === p).length)}
                       </span>
                     </li>

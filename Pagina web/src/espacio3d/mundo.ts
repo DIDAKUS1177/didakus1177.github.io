@@ -1,10 +1,11 @@
 // El globo de «Dónde he trabajado»: la Tierra con México, Colombia y España
 // encendidos, un punto por ciudad, las rutas entre los tres países y la nave que
-// las recorre. Las etiquetas son de la página (HTML); aquí solo se colocan.
+// las recorre. Las etiquetas son de la página (HTML); aquí solo se colocan. Al elegir
+// un país la cámara viaja con la nave: se aleja del globo, sigue el arco y baja.
 // El mapa (public/planetas/mundo.png) lo genera _tools/planetas/mascara_tierra.py
 // con un canal para la tierra, otro para los tres países y otro para las fronteras.
 import * as THREE from 'three';
-import { crearMedidor, crearRender, preparar, prepararEntorno, vigilarVista } from './comun';
+import { crearMedidor, crearMirada, crearRender, preparar, prepararEntorno, vigilarVista } from './comun';
 import { crearNave } from './nave';
 import { blancoEn } from '../Combate';
 import type { Pais } from './destinos';
@@ -39,6 +40,8 @@ const aVector = (lat: number, lon: number, r = 1) => {
   const a = THREE.MathUtils.degToRad(lat), o = THREE.MathUtils.degToRad(lon);
   return new THREE.Vector3(Math.cos(a) * Math.sin(o), Math.sin(a), Math.cos(a) * Math.cos(o)).multiplyScalar(r);
 };
+const suave = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+type Lugar = { lat: number; lon: number; dist: number };
 
 type Opciones = {
   contenedor: HTMLElement;
@@ -218,14 +221,29 @@ export function crearMundo({ contenedor, etiqueta, linea, ciudades, pausado, alE
   vehiculo.add(nave.grupo);
   globo.add(vehiculo);
   let recorrido = 0; // vueltas de la nave: cada tramo entero es un país más
+  let ronda = 0;     // de 0 (va por la ruta) a 1 (da vueltas sobre un país)
+  let rondado: Pais = 'Colombia';
   const base = new THREE.Matrix4();
   const delante = new THREE.Vector3(), lado = new THREE.Vector3(), arriba = new THREE.Vector3();
-  const moverNave = () => {
-    const tramo = Math.floor(recorrido) % curvas.length;
-    const t = recorrido % 1;
-    const curva = curvas[tramo];
-    curva.getPointAt(t, vehiculo.position);
-    curva.getTangentAt(t, delante);
+  const norte = new THREE.Vector3(), este = new THREE.Vector3(), hacia = new THREE.Vector3(), sitio = new THREE.Vector3();
+  const moverNave = (reves = false) => {
+    const vuelta = ((recorrido % curvas.length) + curvas.length) % curvas.length;
+    const curva = curvas[Math.floor(vuelta)];
+    curva.getPointAt(vuelta % 1, vehiculo.position);
+    curva.getTangentAt(vuelta % 1, delante);
+    if (reves) delante.negate();
+    if (ronda > 0) {
+      // un círculo sobre el país, a poca altura y del tamaño de lo que se ve
+      const v = VISTAS[rondado];
+      const centro = aVector(v.lat, v.lon);
+      norte.set(0, 1, 0).addScaledVector(centro, -centro.y).normalize();
+      este.crossVectors(norte, centro);
+      const a = tiempo * 0.55, r = 0.13 * (v.dist - 1);
+      sitio.copy(centro).addScaledVector(este, Math.cos(a) * r).addScaledVector(norte, Math.sin(a) * r * 0.8).normalize().multiplyScalar(1.035);
+      hacia.copy(este).multiplyScalar(-Math.sin(a)).addScaledVector(norte, Math.cos(a) * 0.8).normalize();
+      vehiculo.position.lerp(sitio, ronda);
+      delante.lerp(hacia, ronda).normalize();
+    }
     arriba.copy(vehiculo.position).normalize();
     lado.crossVectors(arriba, delante).normalize();
     arriba.crossVectors(delante, lado);
@@ -240,6 +258,10 @@ export function crearMundo({ contenedor, etiqueta, linea, ciudades, pausado, alE
   const actual = { lat: GENERAL.lat + 18, lon: GENERAL.lon - 70, dist: 5 }; // entra girando
   const extra = { lat: 0, lon: 0, vel: 0 };                                  // lo que se arrastra
   let tiempo = 0;
+  let empezo = false;                                                        // la entrada espera a que se vea
+  const mirada = crearMirada(contenedor);
+  // Viaje en curso: de dónde salió la cámara y qué parte de la ruta hace la nave
+  let viaje: { desde: Lugar; t: number; dur: number; salto: number; nave: number; tramo: number } | null = null;
 
   const medir = () => {
     ancho = contenedor.clientWidth || 1;
@@ -261,19 +283,46 @@ export function crearMundo({ contenedor, etiqueta, linea, ciudades, pausado, alE
     return { lat: v.lat, lon: v.lon, dist: 1 + (v.dist - 1) * (camara.aspect < 1 ? 1.45 : 1) };
   };
 
+  // Un punto del camino más corto entre dos lugares, sin despegarse de la superficie
+  const eje = new THREE.Vector3(), rumbo = new THREE.Vector3();
+  const enMedio = (a: Lugar, b: Lugar, s: number) => {
+    rumbo.copy(aVector(a.lat, a.lon));
+    const fin = aVector(b.lat, b.lon);
+    const angulo = rumbo.angleTo(fin);
+    if (angulo > 0.001) rumbo.applyAxisAngle(eje.crossVectors(rumbo, fin).normalize(), angulo * s);
+    return { lat: THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(rumbo.y, -1, 1))), lon: THREE.MathUtils.radToDeg(Math.atan2(rumbo.x, rumbo.z)) };
+  };
+
   const actualizar = (dt: number, quieto: boolean) => {
     const m = meta();
-    const k = quieto ? 1 : 1 - Math.exp(-dt * 3.2);
-    actual.lat += (m.lat - actual.lat) * k;
-    actual.lon += (m.lon - actual.lon) * k;
-    actual.dist += (m.dist - actual.dist) * k;
+    if (quieto) { viaje = null; empezo = true; } else mirada.avanzar(dt, !!arrastre);
+    empezo ||= mirada.visto() > 0.35;
+    let ida = 1;
+    if (viaje) {
+      viaje.t = Math.min(1, viaje.t + dt / viaje.dur);
+      ida = suave(viaje.t);
+      const { lat, lon } = enMedio(viaje.desde, m, ida);
+      actual.lat = lat;
+      actual.lon = lon;
+      // la distancia en escala logarítmica, para que el acercamiento se sienta parejo
+      actual.dist = Math.exp(THREE.MathUtils.lerp(Math.log(viaje.desde.dist), Math.log(m.dist), ida)) * (1 + viaje.salto * Math.sin(Math.PI * ida));
+    } else if (empezo) {
+      const k = quieto ? 1 : 1 - Math.exp(-dt * 3.2);
+      actual.lat += (m.lat - actual.lat) * k;
+      // por el lado corto: tras un viaje la longitud puede venir con una vuelta de más
+      actual.lon += (THREE.MathUtils.euclideanModulo(m.lon - actual.lon + 180, 360) - 180) * k;
+      actual.dist += (m.dist - actual.dist) * k;
+    }
     if (!arrastre) {
       extra.lon += extra.vel;
       extra.vel *= 0.92;
     }
-    const lat = THREE.MathUtils.clamp(actual.lat + extra.lat, -70, 70);
+    // el ratón y el paso de la página lo mecen; de cerca, mucho menos
+    const mece = Math.min(1, (actual.dist - 1) / 2.6) ** 2;
+    const lat = THREE.MathUtils.clamp(actual.lat + extra.lat + (mirada.va.y * 5 + mirada.va.s * 14) * mece, -70, 70);
+    const lon = actual.lon + extra.lon + mirada.va.x * 10 * mece;
     // girar primero en longitud y luego en latitud deja el norte arriba
-    globo.rotation.set(THREE.MathUtils.degToRad(lat), THREE.MathUtils.degToRad(-(actual.lon + extra.lon)), 0, 'XYZ');
+    globo.rotation.set(THREE.MathUtils.degToRad(lat), THREE.MathUtils.degToRad(-lon), 0, 'XYZ');
     camara.position.set(0, 0, actual.dist);
     camara.lookAt(0, 0, 0);
 
@@ -291,11 +340,23 @@ export function crearMundo({ contenedor, etiqueta, linea, ciudades, pausado, alE
       p.matAro.opacity = (1 - pulso) * (suyo ? 1 : 0.35);
     });
 
-    if (!quieto) recorrido += dt * 0.17;
-    else if (!recorrido) recorrido = 0.4;
-    moverNave();
+    const reves = !!viaje && viaje.tramo < 0;
+    if (quieto) {
+      if (!recorrido) recorrido = 0.4;
+      ronda = region === 'todos' ? 0 : 1;
+      if (region !== 'todos') rondado = region;
+    } else {
+      if (viaje && region !== 'todos') recorrido = viaje.nave + viaje.tramo * ida;
+      else if (region === 'todos') recorrido += dt * 0.17;
+      // primero deja la ronda del país de donde sale; la del nuevo empieza al llegar
+      if (!ronda && region !== 'todos') rondado = region;
+      const llego = rondado === region && (!viaje || viaje.t > 0.8);
+      ronda = THREE.MathUtils.clamp(ronda + (llego ? dt / 0.9 : -dt / 0.45), 0, 1);
+    }
+    if (viaje && viaje.t >= 1) viaje = null;
+    moverNave(reves);
     vehiculo.scale.setScalar(0.05 * (0.35 + 0.65 * Math.min(1, escala)));
-    nave.animar(tiempo, 0.7);
+    nave.animar(tiempo, viaje ? 1 : 0.7);
   };
 
   // --- Etiquetas -----------------------------------------------------------------------
@@ -311,8 +372,9 @@ export function crearMundo({ contenedor, etiqueta, linea, ciudades, pausado, alE
   const colocar = () => {
     globo.updateMatrixWorld();
     camara.updateMatrixWorld();
-    const paises = (Object.keys(VISTAS) as Pais[]).map((p) => ({ clave: p as string, pos: centroDe(p), ver: region === 'todos' }));
-    const lasCiudades = puntos.map((p) => ({ clave: p.nombre, pos: aVector(p.lat, p.lon), ver: region === p.pais }));
+    const llegando = !viaje || viaje.t > 0.68; // los rótulos del destino esperan al final del viaje
+    const paises = (Object.keys(VISTAS) as Pais[]).map((p) => ({ clave: p as string, pos: centroDe(p), ver: region === 'todos' && llegando }));
+    const lasCiudades = puntos.map((p) => ({ clave: p.nombre, pos: aVector(p.lat, p.lon), ver: region === p.pais && llegando }));
     const lista = [...paises, ...lasCiudades].map((d) => {
       const el = etiqueta(d.clave);
       const p = enPantalla(d.pos);
@@ -468,10 +530,23 @@ export function crearMundo({ contenedor, etiqueta, linea, ciudades, pausado, alE
   const api: Mundo = {
     lista,
     ver: (r) => {
+      const antes = region;
+      const giro = Math.abs(extra.lat) + Math.abs(extra.lon);
       region = r;
+      // lo que se había girado con la mano entra en el viaje: así no hay salto
+      actual.lat = THREE.MathUtils.clamp(actual.lat + extra.lat, -70, 70);
+      actual.lon += extra.lon;
       extra.lat = 0;
       extra.lon = 0;
       extra.vel = 0;
+      if (!pausado() && empezo && (antes !== r || giro > 1)) {
+        // la nave va al país por el lado más corto de la ruta
+        const vuelta = THREE.MathUtils.euclideanModulo(recorrido, RUTA.length);
+        let tramo = r === 'todos' ? 0 : THREE.MathUtils.euclideanModulo(RUTA.indexOf(r) - vuelta, RUTA.length);
+        if (tramo > RUTA.length / 2) tramo -= RUTA.length;
+        const entrePaises = antes !== 'todos' && r !== 'todos' && antes !== r;
+        viaje = { desde: { ...actual }, t: 0, dur: entrePaises ? 2.7 : 2, salto: entrePaises ? 0.62 : 0, nave: vuelta, tramo };
+      }
       uGlobo.uFoco.value = r === 'todos' ? -1 : r === 'España' ? 0 : r === 'México' ? 1 : 2;
       anterior = 0;
       pedir();
@@ -483,6 +558,7 @@ export function crearMundo({ contenedor, etiqueta, linea, ciudades, pausado, alE
       dejarDeVer();
       tamano.disconnect();
       atributos.disconnect();
+      mirada.dispose();
       lienzo.removeEventListener('pointerdown', abajo);
       lienzo.removeEventListener('pointermove', mover);
       lienzo.removeEventListener('pointerup', soltar);
@@ -497,8 +573,11 @@ export function crearMundo({ contenedor, etiqueta, linea, ciudades, pausado, alE
   // Para revisar el comportamiento desde la consola
   (lienzo as unknown as Record<string, unknown>).__mundo = {
     ...api,
-    estado: () => ({ ...actual, region, tiempo }),
-    dibujar: (dt = 0.05) => { if (!pausado()) tiempo += dt; actualizar(dt, pausado()); pintar(); },
+    estado: () => ({ ...actual, region, tiempo, recorrido, ronda, viaje: viaje ? viaje.t : null }),
+    dibujar: (dt = 0.05, veces = 1) => {
+      for (let i = 0; i < veces; i++) { if (!pausado()) tiempo += dt; empezo = true; actualizar(dt, pausado()); }
+      pintar();
+    },
   };
   return api;
 }

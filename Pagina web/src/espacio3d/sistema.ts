@@ -193,6 +193,44 @@ export function crearSistema({ contenedor, etiqueta, alViajar, alEncontrar, paus
   escena.add(estrellas);
   desechar.push(geoEstrellas, materialEstrellas);
 
+  // --- Rayas de velocidad -----------------------------------------------------
+  // Solo se ven en pleno viaje. Van pegadas a la cámara: pasan de largo hacia atrás
+  const nRayas = tactil ? 90 : 170;
+  const posRayas = new Float32Array(nRayas * 6);
+  const colaRayas = new Float32Array(nRayas * 2);
+  for (let i = 0; i < nRayas; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const r = 2.6 + Math.pow(Math.random(), 0.8) * 17;
+    const z = -Math.random() * 80;
+    posRayas.set([Math.cos(a) * r, Math.sin(a) * r, z, Math.cos(a) * r, Math.sin(a) * r, z], i * 6);
+    colaRayas[i * 2 + 1] = 1;
+  }
+  const geoRayas = new THREE.BufferGeometry();
+  geoRayas.setAttribute('position', new THREE.BufferAttribute(posRayas, 3));
+  geoRayas.setAttribute('aCola', new THREE.BufferAttribute(colaRayas, 1));
+  const uRayas = { uAvance: { value: 0 }, uFuerza: { value: 0 } };
+  const matRayas = new THREE.ShaderMaterial({
+    uniforms: uRayas,
+    transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
+    vertexShader: /* glsl */ `
+      attribute float aCola; uniform float uAvance; uniform float uFuerza; varying float vA;
+      void main() {
+        vec3 p = position;
+        p.z = -80.0 + mod(p.z + 80.0 + uAvance, 80.0);
+        vA = uFuerza * (1.0 - aCola) * smoothstep(-80.0, -40.0, p.z) * smoothstep(0.0, -10.0, p.z);
+        p.z -= aCola * (1.5 + 13.0 * uFuerza);
+        gl_Position = projectionMatrix * vec4(p, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      varying float vA;
+      void main() { gl_FragColor = vec4(0.66, 0.82, 1.0, vA * 0.55); }`,
+  });
+  const rayas = new THREE.LineSegments(geoRayas, matRayas);
+  rayas.frustumCulled = false;
+  rayas.renderOrder = 5;
+  escena.add(rayas);
+  desechar.push(geoRayas, matRayas);
+
   // --- Escáner ----------------------------------------------------------------
   // Al llegar a un planeta, una banda de luz con retícula lo recorre de polo a
   // polo (lo ya escaneado queda con un brillo tenue) y al final un aro se abre
@@ -306,6 +344,7 @@ export function crearSistema({ contenedor, etiqueta, alViajar, alEncontrar, paus
   // --- Estado de la escena ----------------------------------------------------
   let tiempo = 0;
   let intro = pausado() ? 1 : 0;       // entrada: la cámara baja desde arriba
+  let rapidez = 0;                     // de 0 a 1, para las rayas de velocidad
   let meta: CuerpoId | null = null;    // adónde va la cámara (o dónde está); null = vista general
   // viaje en curso: sale de una foto fija de la cámara y llega a la vista de `meta`
   let viaje: { desde: Vista; de: CuerpoId | null; t: number; dur: number; salto: number } | null = null;
@@ -404,8 +443,9 @@ export function crearSistema({ contenedor, etiqueta, alViajar, alEncontrar, paus
       a = Math.atan2(haciaSol.x, haciaSol.z);
       e = limitar(Math.asin(haciaSol.y), -1.05, 1.05);
     }
-    salida.az = a + paralaje.x * 0.12;
-    salida.elev = e + paralaje.y * 0.06;
+    // de cerca la cámara sigue dando una vuelta lenta, como en un documental
+    salida.az = a + paralaje.x * 0.12 + Math.sin(tiempo * 0.23) * 0.13;
+    salida.elev = e + paralaje.y * 0.06 + Math.sin(tiempo * 0.17) * 0.035;
     salida.corre = tieneProyecto(id) ? 1 : 0;
     salida.enfo = 1;
     return salida;
@@ -480,8 +520,12 @@ export function crearSistema({ contenedor, etiqueta, alViajar, alEncontrar, paus
       cam.o.z + cam.dist * Math.cos(cam.elev) * Math.cos(cam.az),
     );
     camara.lookAt(cam.o);
-    // en pleno viaje el campo de visión se abre un poco: sensación de velocidad
-    camara.fov = fovBase + warp * 6;
+    // en pleno viaje el campo de visión se abre un poco y pasan rayas de luz: velocidad
+    camara.fov = fovBase + warp * 9;
+    rapidez += ((quieto ? 0 : warp) - rapidez) * Math.min(1, dt * 7);
+    uRayas.uFuerza.value = rapidez;
+    uRayas.uAvance.value += dt * (12 + 95 * rapidez);
+    rayas.visible = rapidez > 0.02;
     // con el panel abierto el planeta se corre a la izquierda (o arriba, en celular)
     if (panelAbajo) camara.setViewOffset(ancho, alto, 0, alto * 0.2 * cam.corre, ancho, alto);
     else camara.setViewOffset(ancho, alto, ancho * 0.21 * cam.corre, 0, ancho, alto);

@@ -12,7 +12,7 @@ const pausado = () => document.documentElement.dataset.movimiento === 'off';
 // Android) y, al pasarse, cierra el más viejo: el sistema solar se quedaba en blanco.
 // En pantallas táctiles quedan armadas las tres tarjetas más cercanas; las demás se
 // sueltan y se arman otra vez al volver a ellas. En computador caben todas.
-const CUPO = window.matchMedia?.('(pointer: coarse)').matches ? 3 : 8;
+const CUPO = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches ? 3 : 8;
 
 type Puesto = { marco: HTMLElement; cerca: boolean; armada: boolean; armar: () => void; soltar: () => void };
 const puestos = new Set<Puesto>();
@@ -132,8 +132,8 @@ export default function Escena<P extends string, S extends Escena3D>({
     <div className={compacta ? 'print:hidden' : 'mt-8 print:hidden'}>
       {!compacta && (
         <>
-          <h4 className="font-display text-2xl sm:text-3xl font-normal leading-tight">{titulo}</h4>
-          <p className="text-sm text-gray-600 dark:text-gray-400 leading-relaxed mt-1 max-w-3xl">{texto}</p>
+          <p className="font-display text-2xl sm:text-3xl font-normal leading-tight">{titulo}</p>
+          <p className="text-sm text-gray-400 leading-relaxed mt-1 max-w-3xl">{texto}</p>
         </>
       )}
       <div
@@ -163,7 +163,7 @@ export default function Escena<P extends string, S extends Escena3D>({
               key={p.id}
               ref={(el) => { etiquetas.current[p.id] = el; }}
               style={{ opacity: 0 }}
-              className={`absolute left-0 top-0 whitespace-nowrap rounded-full border border-white/20 bg-slate-950/75 px-2 sm:px-2.5 py-0.5 text-[10px] sm:text-xs font-semibold text-white ${p.siempre ? '' : 'hidden sm:block'}`}
+              className={`absolute left-0 top-0 whitespace-nowrap rounded-full border border-white/20 bg-slate-950/75 px-2 sm:px-2.5 py-0.5 text-[11px] sm:text-xs font-semibold text-white ${p.siempre ? '' : 'hidden sm:block'}`}
             >
               {p[lang]}
             </span>

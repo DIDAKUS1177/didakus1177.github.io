@@ -4,66 +4,94 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
-    <title>Diego Hernández — Ingeniería de Datos, Automatización e Integridad de Activos</title>
+    <title>Diego Hernández | Software a la medida, informes automáticos y tableros</title>
     <meta
       name="description"
-      content="Ayudo a empresas industriales y entidades públicas a convertir sus datos en decisiones: ERP y CRM a la medida, automatización de reportes, dashboards en Power BI e integridad de activos bajo norma API e ISO. Proyectos en España, México y Colombia."
+      content="Aplicaciones de campo, portales de trámites e informes que se generan solos. Ingeniero metalúrgico y desarrollador de software en Ciudad de México, con proyectos en Colombia, México y España."
     />
     <meta name="author" content="Diego Alejandro Hernández Blanco" />
     <link rel="canonical" href="https://didakus-portafolio.web.app/" />
+
+    <!-- Antes de pintar nada: lleva los enlaces viejos (/#resume) a su página, deja las
+         animaciones como estaban y, si se leyó en inglés, espera a tener ese texto -->
+    <script>
+      (function () {
+        var raiz = document.documentElement, l = location;
+        var viejos = { projects: 'proyectos', resume: 'curriculum', datalab: 'datalab', notas: 'notas', publicaciones: 'publicaciones' };
+        var nueva = l.pathname === '/' && viejos[l.hash.slice(1)];
+        if (nueva) l.replace('/' + nueva + l.search);
+        try {
+          if (localStorage.getItem('movimiento') === 'off') raiz.dataset.movimiento = 'off';
+          var idioma = new URLSearchParams(l.search).get('lang') || localStorage.getItem('idioma');
+          if (idioma === 'en') raiz.classList.add('espera-idioma');
+        } catch (e) { /* sin almacenamiento */ }
+      })();
+    </script>
+
+    <!-- Las letras llegan aparte: el texto se lee desde el primer momento -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Outfit:wght@400..900&display=swap"
+      media="print"
+      onload="this.media='all'"
+    />
 
     <!-- Iconos: monograma DK de Didakus -->
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" type="image/png" href="/icon-192.png" sizes="192x192" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <meta name="theme-color" content="#05070f" media="(prefers-color-scheme: dark)" />
-    <meta name="theme-color" content="#efefec" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#05070f" />
+    <meta name="color-scheme" content="dark" />
 
     <!-- Tarjeta al compartir el enlace (WhatsApp, LinkedIn, Slack...) -->
     <meta property="og:type" content="website" />
-    <meta property="og:locale" content="es_CO" />
-    <meta property="og:site_name" content="Didakus · Diego Hernández" />
+    <meta property="og:locale" content="es_MX" />
+    <meta property="og:site_name" content="Diego Hernández · Didakus" />
     <meta property="og:url" content="https://didakus-portafolio.web.app/" />
-    <meta property="og:title" content="Diego Hernández — Ingeniería de Datos e Integridad de Activos" />
-    <meta
-      property="og:description"
-      content="ERP y CRM a la medida, automatización de reportes, dashboards y analítica industrial. Proyectos en producción en España, México y Colombia."
-    />
-    <meta property="og:image" content="https://didakus-portafolio.web.app/og-didakus.jpg" />
+    <meta property="og:title" content="Construyo el software que a tu operación le falta" />
+    <meta property="og:description" content="Aplicaciones de campo, portales de trámites e informes que se generan solos. Proyectos en Colombia, México y España." />
+    <meta property="og:image" content="https://didakus-portafolio.web.app/tarjetas/inicio.jpg" />
     <meta property="og:image:type" content="image/jpeg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Logo de Didakus, Diego Hernández: ingeniería de datos, automatización e integridad de activos" />
-
+    <meta property="og:image:alt" content="Diego Hernández, ingeniero metalúrgico y desarrollador de software" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Diego Hernández — Ingeniería de Datos e Integridad de Activos" />
-    <meta name="twitter:description" content="ERP y CRM a la medida, automatización de reportes, dashboards y analítica industrial." />
-    <meta name="twitter:image" content="https://didakus-portafolio.web.app/og-didakus.jpg" />
 
-
-    <!-- Datos estructurados: ayuda a Google a mostrar el perfil correctamente -->
+    <!-- Datos estructurados: quién es y a qué se dedica, para los buscadores -->
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
         "@type": "Person",
+        "@id": "https://didakus-portafolio.web.app/#diego",
         "name": "Diego Alejandro Hernández Blanco",
-        "alternateName": "Didakus",
+        "alternateName": ["Diego Hernández", "Didakus"],
         "url": "https://didakus-portafolio.web.app/",
         "image": "https://didakus-portafolio.web.app/profile.webp",
-        "jobTitle": "Ingeniero Metalúrgico | Especialista en Productividad y Mejora Continua | Data Scientist",
+        "jobTitle": "Desarrollador de software e ingeniero metalúrgico",
         "email": "mailto:dialhebl.dh@gmail.com",
-        "sameAs": [
-          "https://www.linkedin.com/in/diego-alejandro-hernandez-blanco-08b64120b",
-          "https://github.com/DIDAKUS1177"
+        "address": { "@type": "PostalAddress", "addressLocality": "Ciudad de México", "addressCountry": "MX" },
+        "alumniOf": [
+          { "@type": "CollegeOrUniversity", "name": "Universidad Pedagógica y Tecnológica de Colombia" },
+          { "@type": "CollegeOrUniversity", "name": "Instituto Politécnico Nacional" }
         ],
+        "sameAs": ["https://www.linkedin.com/in/diego-alejandro-hernandez-blanco-08b64120b"],
         "knowsLanguage": ["es", "en"],
         "knowsAbout": [
-          "Ingeniería de datos",
-          "Business Intelligence",
-          "Automatización de procesos",
+          "Desarrollo de software a la medida",
+          "Automatización de informes",
+          "Aplicaciones de captura en campo",
+          "Tableros y análisis de datos",
           "Integridad de activos",
-          "Sistemas integrados de gestión"
+          "Sistemas de gestión de calidad"
+        ],
+        "makesOffer": [
+          { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Aplicaciones y portales a la medida", "areaServed": ["MX", "CO", "ES"] } },
+          { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Informes automáticos", "areaServed": ["MX", "CO", "ES"] } },
+          { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Datos y tableros", "areaServed": ["MX", "CO", "ES"] } },
+          { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Calidad e integridad de activos", "areaServed": ["MX", "CO", "ES"] } }
         ]
       }
     </script>

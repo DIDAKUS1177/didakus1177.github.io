@@ -342,7 +342,6 @@ async function montar(
   const api: Vista3D = {
     partes,
     sincronizar: (blancos, t, dt) => {
-      const oscuro = document.documentElement.classList.contains('dark');
       const vivos = new Set<number>();
       blancos.forEach((b) => {
         const o = objetoDe(b);
@@ -351,8 +350,8 @@ async function montar(
         if (o.cola) {
           o.cola.rotation.z = Math.atan2(-b.vy, b.vx);
           const m = o.cola.material as THREE.MeshBasicMaterial;
-          m.color.set(oscuro ? 0x9fd8ff : 0x2f7ee6);
-          m.blending = oscuro ? THREE.AdditiveBlending : THREE.NormalBlending;
+          m.color.set(0x9fd8ff);
+          m.blending = THREE.AdditiveBlending;
           o.cola.scale.set(12 + Math.sin(t * 13 + b.id) * 1.2, 3.2, 1);
         }
         if (o.anillo) o.anillo.rotation.y = t * 3.2;

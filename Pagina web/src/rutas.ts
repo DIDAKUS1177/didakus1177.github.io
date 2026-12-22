@@ -1,0 +1,124 @@
+// Las páginas del sitio y sus direcciones. Cada una tiene la suya (/proyectos,
+// /curriculum…) para poder enviarla, abrirla en otra pestaña y que Google la
+// encuentre. Los enlaces de antes, con #, siguen sirviendo: están impresos en el
+// QR y escritos en la hoja de vida, en LinkedIn y en las propuestas.
+import { createContext, useContext } from 'react';
+
+export type Idioma = 'es' | 'en';
+export type Pagina = 'home' | 'projects' | 'resume' | 'datalab' | 'notas' | 'publicaciones' | 'horno' | 'nave';
+/** Una página y, si hace falta, la nota abierta o el punto de la página al que se va. */
+export type Lugar = { pagina: Pagina; nota?: string; ancla?: string };
+
+export const SITIO = 'https://didakus-portafolio.web.app';
+
+const CAMINOS: Record<Pagina, string> = {
+  home: '/',
+  projects: '/proyectos',
+  resume: '/curriculum',
+  datalab: '/datalab',
+  notas: '/notas',
+  publicaciones: '/publicaciones',
+  horno: '/juegos/alto-horno',
+  nave: '/juegos/nave',
+};
+const PAGINAS = Object.keys(CAMINOS) as Pagina[];
+
+export const direccion = ({ pagina, nota, ancla }: Lugar) =>
+  `${CAMINOS[pagina]}${nota ? `/${nota}` : ''}${ancla ? `#${ancla}` : ''}`;
+
+/** Qué hay que mostrar en esa dirección. */
+export function leerLugar(camino: string, hash: string): Lugar {
+  const ancla = decodeURIComponent(hash.replace(/^#/, ''));
+  const limpio = camino.replace(/(\/index)?\.html$/, '').replace(/\/+$/, '') || '/';
+  if (limpio === '/') {
+    // didakus-portafolio.web.app/#resume, la forma de antes
+    const deAntes = PAGINAS.find((p) => p !== 'home' && p === ancla);
+    return deAntes ? { pagina: deAntes } : { pagina: 'home', ancla: ancla || undefined };
+  }
+  const nota = limpio.match(/^\/notas\/([\w-]+)$/)?.[1];
+  if (nota) return { pagina: 'notas', nota };
+  const pagina = PAGINAS.find((p) => CAMINOS[p] === limpio) ?? 'home';
+  return { pagina, ancla: ancla || undefined };
+}
+
+/** Título de la pestaña y descripción de cada página, para el navegador y los buscadores. */
+export const FICHAS: Record<Pagina, Record<Idioma, { titulo: string; descripcion: string }>> = {
+  home: {
+    es: {
+      titulo: 'Diego Hernández | Software a la medida, informes automáticos y tableros',
+      descripcion: 'Aplicaciones de campo, portales de trámites e informes que se generan solos. Ingeniero metalúrgico y desarrollador de software en Ciudad de México, con proyectos en Colombia, México y España.',
+    },
+    en: {
+      titulo: 'Diego Hernández | Custom software, automatic reports and dashboards',
+      descripcion: 'Field apps, online service portals and reports that write themselves. Metallurgical engineer and software developer in Mexico City, with projects in Colombia, Mexico and Spain.',
+    },
+  },
+  projects: {
+    es: {
+      titulo: 'Proyectos de Diego Hernández: inspección, impuestos municipales y datos',
+      descripcion: 'Nueve proyectos de software en Colombia, México y España: informes de inspección, portales para pagar impuestos, plataformas de derechos humanos y formación en línea.',
+    },
+    en: {
+      titulo: 'Projects by Diego Hernández: inspection, municipal taxes and data',
+      descripcion: 'Nine software projects in Colombia, Mexico and Spain: inspection reports, tax payment portals, human rights platforms and online training.',
+    },
+  },
+  resume: {
+    es: {
+      titulo: 'Currículum de Diego Alejandro Hernández Blanco',
+      descripcion: 'Desarrollador de software e ingeniero metalúrgico. Experiencia, formación, cursos e idiomas, con la hoja de vida en PDF para descargar.',
+    },
+    en: {
+      titulo: 'Resume of Diego Alejandro Hernández Blanco',
+      descripcion: 'Software developer and metallurgical engineer. Experience, education, courses and languages, with a PDF resume to download.',
+    },
+  },
+  datalab: {
+    es: {
+      titulo: 'Data Lab: Pareto y regresión a partir de tu archivo CSV',
+      descripcion: 'Carga un CSV y obtén el diagrama de Pareto, la regresión y las estadísticas. El archivo se procesa en tu navegador y no se envía a ningún lado.',
+    },
+    en: {
+      titulo: 'Data Lab: Pareto and regression from your CSV file',
+      descripcion: 'Load a CSV and get the Pareto chart, the regression and the statistics. The file is processed in your browser and is never sent anywhere.',
+    },
+  },
+  notas: {
+    es: {
+      titulo: 'Notas técnicas de Diego Hernández: metalurgia, inspección, estadística y software',
+      descripcion: 'Doce artículos con figuras que se mueven y fuentes verificadas: alto horno, balance de carga, diagrama hierro-carbono, medición de espesores, inspección basada en riesgo, predicción conforme y más.',
+    },
+    en: {
+      titulo: 'Technical notes by Diego Hernández: metallurgy, inspection, statistics and software',
+      descripcion: 'Twelve articles with moving figures and verified sources: blast furnace, burden balance, iron-carbon diagram, thickness measurement, risk-based inspection, conformal prediction and more.',
+    },
+  },
+  publicaciones: {
+    es: { titulo: 'Publicaciones de Diego Hernández', descripcion: 'Artículos, ponencias y trabajos de investigación de Diego Hernández.' },
+    en: { titulo: 'Publications by Diego Hernández', descripcion: 'Articles, conference papers and research work by Diego Hernández.' },
+  },
+  horno: {
+    es: {
+      titulo: 'Juego del alto horno: arma la carga y mira qué arrabio sale',
+      descripcion: 'Juego en 3D para aprender el balance de carga de un alto horno. Pesa mineral, sínter, coque y caliza, súbelos en los skips y mira la composición del arrabio y de la escoria.',
+    },
+    en: {
+      titulo: 'Blast furnace game: build the charge and see what iron comes out',
+      descripcion: 'A 3D game to learn the burden calculation of a blast furnace. Weigh ore, sinter, coke and limestone, send them up in the skips and see what the hot metal and slag are made of.',
+    },
+  },
+  nave: {
+    es: {
+      titulo: 'De galaxia en galaxia: juego de naves en 3D con datos reales del universo',
+      descripcion: 'Cruza seis galaxias que existen, rompe asteroides con cinco armas y desarma planetas copiados de mundos reales. Cada dato lleva su fuente. Se juega en el navegador, en computador o celular.',
+    },
+    en: {
+      titulo: 'Galaxy to galaxy: a 3D spaceship game with real facts about the universe',
+      descripcion: 'Cross six galaxies that exist, break asteroids with five weapons and take apart planets copied from real worlds. Every fact has its source. Play it in the browser, on a computer or a phone.',
+    },
+  },
+};
+
+/** Cambia de página sin recargar. Lo da App.tsx. */
+export const Navegar = createContext<(lugar: Lugar) => void>(() => {});
+export const useIr = () => useContext(Navegar);

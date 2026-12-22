@@ -15,10 +15,10 @@ const PARTES: Parte<ParteBrujula>[] = [
 // Los nombres de los indicadores del tablero (sin las calificaciones de ningún país)
 const INDICADORES: { es: string; en: string }[] = [
   { es: 'Nivel de vida adecuado', en: 'Adequate standard of living' },
-  { es: 'Trabajo infantil', en: 'Child labour' },
+  { es: 'Trabajo infantil', en: 'Child labor' },
   { es: 'Derechos ambientales', en: 'Environmental rights' },
   { es: 'Igualdad y no discriminación en el trabajo', en: 'Equality and non-discrimination at work' },
-  { es: 'Trabajo forzoso', en: 'Forced labour' },
+  { es: 'Trabajo forzoso', en: 'Forced labor' },
   { es: 'Libertad sindical y negociación colectiva', en: 'Freedom of association and collective bargaining' },
   { es: 'Pueblos indígenas', en: 'Indigenous peoples' },
   { es: 'Estabilidad laboral', en: 'Job security' },
@@ -91,13 +91,13 @@ export default function Brujula({ lang }: { lang: 'es' | 'en' }) {
           </button>
         </div>
         <p className="min-w-0 leading-snug">
-          <span className="block text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-teal-300 tabular-nums">
+          <span className="block text-[11px] sm:text-xs font-bold uppercase tracking-wider text-teal-300 tabular-nums">
             {t.indicador} {String(indicador + 1).padStart(2, '0')} / 16
           </span>
           <span className="block text-xs sm:text-sm font-semibold text-white">{INDICADORES[indicador][lang]}</span>
         </p>
       </div>
-      <div className="absolute inset-x-2 bottom-2 mx-auto flex w-fit max-w-[calc(100%-1rem)] flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-lg bg-slate-950/85 px-3 py-1.5 text-[10px] sm:text-xs text-slate-200 pointer-events-none">
+      <div className="absolute inset-x-2 bottom-2 mx-auto flex w-fit max-w-[calc(100%-1rem)] flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-lg bg-slate-950/85 px-3 py-1.5 text-[11px] sm:text-xs text-slate-200 pointer-events-none">
         <span className="font-semibold text-slate-400">{t.ilustrativo}</span>
         {NIVELES.map((n) => (
           <span key={n.color} className="inline-flex items-center gap-1.5">

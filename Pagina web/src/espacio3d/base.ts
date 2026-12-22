@@ -1,8 +1,10 @@
-// Lo común de las escenas 3D de las tarjetas (alto horno, estufa y medición de
-// espesores): renderizador, luces, piezas, rótulos, giro con el dedo y un bucle
-// que solo corre cuando la escena se ve.
+// Lo común de las escenas 3D de las tarjetas (alto horno, estufa, medición de
+// espesores…): renderizador, luces, piezas, rótulos, giro con el dedo y un bucle
+// que solo corre cuando la escena se ve. La cámara entra volando la primera vez que
+// la escena se ve y después acompaña al ratón y al paso de la página.
 import * as THREE from 'three';
-import { crearMedidor, crearRender, preparar, prepararEntorno, vigilarVista } from './comun';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { crearMedidor, crearMirada, crearRender, preparar, prepararEntorno, vigilarVista } from './comun';
 
 export type Montaje<P extends string> = {
   contenedor: HTMLElement;
@@ -19,6 +21,7 @@ export type Rotulo<P extends string> = {
   punto: () => THREE.Vector3;   // lo que señala
   dx: number;                    // hacia dónde se corre el texto (px)
   dy: number;
+  centro?: boolean;              // el texto va centrado sobre el punto
   opacidad?: () => number;
 };
 
@@ -133,6 +136,85 @@ export function crearTaller(contenedor: HTMLElement) {
 
 export type Taller = NonNullable<ReturnType<typeof crearTaller>>;
 
+/**
+ * Junta en una sola pieza todo lo que no se mueve y tiene el mismo material: una planta de
+ * quinientas barras se pinta con veinte llamadas a la tarjeta gráfica. `sueltas` son las que
+ * se mueven o cambian.
+ */
+export function fundir(padre: THREE.Object3D, sueltas: Iterable<THREE.Object3D>, guardar: Taller['guardar']) {
+  const quedan = new Set(sueltas);
+  const grupos = new Map<THREE.Material, THREE.Mesh[]>();
+  padre.children.forEach((o) => {
+    if (!(o instanceof THREE.Mesh) || o instanceof THREE.InstancedMesh || quedan.has(o) || !o.visible || o.children.length || o.renderOrder) return;
+    const m = o.material as THREE.Material;
+    if (m.transparent || m instanceof THREE.ShaderMaterial) return;
+    grupos.set(m, [...(grupos.get(m) ?? []), o]);
+  });
+  grupos.forEach((piezas, material) => {
+    if (piezas.length < 2) return;
+    const junta = mergeGeometries(piezas.map((p) => {
+      p.updateMatrix();
+      const g = p.geometry.clone().applyMatrix4(p.matrix);
+      Object.keys(g.attributes).forEach((a) => { if (!['position', 'normal', 'uv'].includes(a)) g.deleteAttribute(a); });
+      g.clearGroups();
+      return g.index ? g.toNonIndexed() : g;
+    }));
+    if (!junta) return;
+    piezas.forEach((p) => padre.remove(p));
+    padre.add(new THREE.Mesh(guardar(junta), material));
+  });
+}
+
+/** Rótulos: cada uno junto a lo que señala, sin montarse entre sí. `claro` los apaga a todos. */
+export function crearRotulador<P extends string>(
+  rotulos: Rotulo<P>[], camara: THREE.PerspectiveCamera, medidor: ReturnType<typeof crearMedidor>,
+  { etiqueta, linea }: Pick<Montaje<P>, 'etiqueta' | 'linea'>,
+) {
+  const p = v3();
+  // `libre`: lo que tapan los paneles de cada lado, para no esconder un rótulo debajo de ellos
+  return (ancho: number, alto: number, claro: number, libre = { izq: 0, der: 0, arr: 0, aba: 0 }) => {
+    const chico = ancho < 640;
+    const lista = rotulos.map((r) => {
+      const el = etiqueta(r.parte);
+      p.copy(r.punto()).project(camara);
+      const px = (p.x * 0.5 + 0.5) * ancho;
+      const py = (-p.y * 0.5 + 0.5) * alto;
+      // en pantallas angostas lo que señala puede quedar fuera del cuadro
+      const fuera = px < libre.izq || px > ancho - libre.der || py < libre.arr || py > alto - libre.aba;
+      const { w, h } = el ? medidor.de(el) : { w: 0, h: 0 };
+      const k = chico ? 0.45 : 1;
+      const izq = libre.izq + 4;
+      const arr = libre.arr + 4;
+      const x = THREE.MathUtils.clamp(px + r.dx * k - (r.centro ? w / 2 : r.dx > 0 ? 0 : w), izq, Math.max(izq, ancho - libre.der - w - 4));
+      const y = THREE.MathUtils.clamp(py + r.dy * k - h / 2, arr, Math.max(arr, alto - libre.aba - h - 4));
+      const op = fuera ? 0 : (r.opacidad?.() ?? 1) * claro;
+      return { ...r, el, px, py, x, y, w, h, op };
+    });
+    const orden = lista.filter((l) => l.w && l.op > 0.02).sort((a, b) => a.y - b.y);
+    for (let i = 1; i < orden.length; i++) {
+      for (let j = 0; j < i; j++) {
+        const a = orden[i], b = orden[j];
+        if (a.x < b.x + b.w + 4 && b.x < a.x + a.w + 4 && a.y < b.y + b.h + 4) a.y = b.y + b.h + 4;
+      }
+    }
+    lista.forEach((l) => {
+      const raya = linea(l.parte);
+      const op = l.op.toFixed(3);
+      if (l.el) {
+        l.el.style.transform = `translate(${l.x.toFixed(1)}px, ${l.y.toFixed(1)}px)`;
+        l.el.style.opacity = op;
+      }
+      if (raya) {
+        raya.style.opacity = l.w ? op : '0';
+        raya.setAttribute('x1', l.px.toFixed(1));
+        raya.setAttribute('y1', l.py.toFixed(1));
+        raya.setAttribute('x2', THREE.MathUtils.clamp(l.px, l.x, l.x + l.w).toFixed(1));
+        raya.setAttribute('y2', (l.py < l.y ? l.y : l.py > l.y + l.h ? l.y + l.h : l.y + l.h / 2).toFixed(1));
+      }
+    });
+  };
+}
+
 /** Pone en marcha la escena: cámara, rótulos, arrastre y animación. */
 export function rodar<P extends string>(
   { renderer, lienzo, escena, camara, entorno, medidor, desechar }: Taller,
@@ -153,6 +235,9 @@ export function rodar<P extends string>(
   let giro = 0;                          // lo que se ha arrastrado
   let velGiro = 0;
   let reloj = 0;
+  // La entrada: de 0 (lejos, de lado y desde arriba) a 1 (en su sitio)
+  let entrada = pausado() ? 1 : 0;
+  const mirada = crearMirada(contenedor);
   const limitar = (x: number) => THREE.MathUtils.clamp(x, -encuadre.limite, encuadre.limite);
 
   const medir = () => {
@@ -166,57 +251,23 @@ export function rodar<P extends string>(
   };
 
   const encuadrar = () => {
-    const az = encuadre.azimut + giro + Math.sin(reloj * 0.2) * encuadre.vaiven;
+    const falta = Math.pow(1 - entrada, 3);
+    // sumado, nunca pasa de lo que deja girar el dedo: por detrás hay piezas sin acabar
+    const lado = limitar(giro + mirada.va.x * 0.13 - mirada.va.s * 0.24 - falta * 0.95);
+    const az = encuadre.azimut + lado + Math.sin(reloj * 0.2) * encuadre.vaiven;
+    const elev = THREE.MathUtils.clamp(encuadre.elevacion + mirada.va.y * 0.05 + mirada.va.s * 0.1 + falta * 0.42, 0.03, 1.2);
+    const d = dist * (1 + falta * 0.6);
     const o = encuadre.objetivo;
     camara.position.set(
-      o.x + dist * Math.cos(encuadre.elevacion) * Math.sin(az),
-      o.y + dist * Math.sin(encuadre.elevacion),
-      o.z + dist * Math.cos(encuadre.elevacion) * Math.cos(az),
+      o.x + d * Math.cos(elev) * Math.sin(az),
+      o.y + d * Math.sin(elev),
+      o.z + d * Math.cos(elev) * Math.cos(az),
     );
     camara.lookAt(o);
     camara.updateMatrixWorld();
   };
 
-  // Rótulos: cada uno junto a lo que señala, sin montarse entre sí
-  const p = v3();
-  const rotular = () => {
-    const chico = ancho < 640;
-    const lista = rotulos.map((r) => {
-      const el = etiqueta(r.parte);
-      p.copy(r.punto()).project(camara);
-      const px = (p.x * 0.5 + 0.5) * ancho;
-      const py = (-p.y * 0.5 + 0.5) * alto;
-      // en pantallas angostas lo que señala puede quedar fuera del cuadro
-      const fuera = px < 0 || px > ancho || py < 0 || py > alto;
-      const { w, h } = el ? medidor.de(el) : { w: 0, h: 0 };
-      const k = chico ? 0.45 : 1;
-      const x = THREE.MathUtils.clamp(r.dx > 0 ? px + r.dx * k : px + r.dx * k - w, 4, Math.max(4, ancho - w - 4));
-      const y = THREE.MathUtils.clamp(py + r.dy * k - h / 2, 4, Math.max(4, alto - h - 4));
-      return { ...r, el, px, py, x, y, w, h, fuera };
-    });
-    const orden = lista.filter((l) => l.w && !l.fuera).sort((a, b) => a.y - b.y);
-    for (let i = 1; i < orden.length; i++) {
-      for (let j = 0; j < i; j++) {
-        const a = orden[i], b = orden[j];
-        if (a.x < b.x + b.w + 4 && b.x < a.x + a.w + 4 && a.y < b.y + b.h + 4) a.y = b.y + b.h + 4;
-      }
-    }
-    lista.forEach((l) => {
-      const raya = linea(l.parte);
-      const op = l.fuera ? '0' : String(l.opacidad?.() ?? 1);
-      if (l.el) {
-        l.el.style.transform = `translate(${l.x.toFixed(1)}px, ${l.y.toFixed(1)}px)`;
-        l.el.style.opacity = op;
-      }
-      if (raya) {
-        raya.style.opacity = l.w ? op : '0';
-        raya.setAttribute('x1', l.px.toFixed(1));
-        raya.setAttribute('y1', l.py.toFixed(1));
-        raya.setAttribute('x2', THREE.MathUtils.clamp(l.px, l.x, l.x + l.w).toFixed(1));
-        raya.setAttribute('y2', (l.py < l.y ? l.y : l.py > l.y + l.h ? l.y + l.h : l.y + l.h / 2).toFixed(1));
-      }
-    });
-  };
+  const rotular = crearRotulador(rotulos, camara, medidor, { etiqueta, linea });
 
   let raf = 0;
   let anterior = 0;
@@ -229,7 +280,8 @@ export function rodar<P extends string>(
   const pintar = () => {
     encuadrar();
     renderer.render(escena, camara);
-    rotular();
+    // mientras la cámara entra, los rótulos esperan: de lejos se amontonan
+    rotular(ancho, alto, THREE.MathUtils.smoothstep(entrada, 0.45, 0.8));
   };
   const cuadro = (ms: number) => {
     raf = 0;
@@ -237,7 +289,15 @@ export function rodar<P extends string>(
     const dt = anterior ? Math.min(0.05, Math.max(0.001, (ms - anterior) / 1000)) : 0.016;
     anterior = ms;
     const quieto = pausado();
-    if (!quieto) reloj += dt;
+    if (!quieto) {
+      reloj += dt;
+      mirada.avanzar(dt, !!arrastre);
+      // espera a que se vea buena parte de la escena; tocarla la pone en su sitio
+      if (arrastre) entrada = Math.min(1, entrada + dt * 3);
+      else if (entrada > 0 || mirada.visto() > 0.4) entrada = Math.min(1, entrada + dt / 2.2);
+    } else {
+      entrada = 1;
+    }
     avanzar(quieto ? 0 : dt);
     if (!arrastre) {
       giro = limitar(giro + velGiro);
@@ -322,9 +382,12 @@ export function rodar<P extends string>(
 
   // Para revisar el comportamiento desde la consola
   (lienzo as unknown as Record<string, unknown>)[`__${opciones.nombre}`] = {
-    estado: () => ({ ...opciones.estado?.(), dist }),
+    estado: () => ({ ...opciones.estado?.(), dist, entrada, mirada: { ...mirada.va } }),
     // avanza `veces` pasos sin pintar los intermedios y pinta el último
-    dibujar: (dt = 0.05, veces = 1) => { for (let i = 0; i < veces; i++) { reloj += dt; avanzar(dt); } pintar(); },
+    dibujar: (dt = 0.05, veces = 1) => {
+      for (let i = 0; i < veces; i++) { reloj += dt; entrada = Math.min(1, entrada + dt / 2.2); avanzar(dt); }
+      pintar();
+    },
   };
 
   return {
@@ -337,6 +400,7 @@ export function rodar<P extends string>(
       dejarDeVer();
       tamano.disconnect();
       atributos.disconnect();
+      mirada.dispose();
       lienzo.removeEventListener('pointerdown', abajo);
       lienzo.removeEventListener('pointermove', mover);
       lienzo.removeEventListener('pointerup', soltar);

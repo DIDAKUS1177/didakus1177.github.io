@@ -35,6 +35,8 @@ export type Combate = {
   apuntar: (cx: number, cy: number) => number;
   disparar: (cx: number, cy: number) => void;
   lanzar: (tipo?: TipoBlanco) => void;
+  /** Mientras se pilotea la nave van saliendo cosas a las que disparar; si no, el cielo queda quieto. */
+  jugar: (si: boolean) => void;
   /** Con null vuelve al dibujo de trazo. */
   usar3D: (vista: Vista3D | null) => void;
   hayBlanco: (x: number, y: number) => boolean;
@@ -65,24 +67,15 @@ const AYUDA = 38;       // un clic a menos de r + AYUDA de algo manda la bala a 
 const ORDEN: TipoBlanco[] = ['roca', 'cometa', 'gigante', 'satelite', 'ovni']; // las primeras, para verlas todas
 const PESOS: [TipoBlanco, number][] = [['roca', 0.34], ['cometa', 0.2], ['gigante', 0.18], ['satelite', 0.14], ['ovni', 0.14]];
 
-// Colores como "r,g,b" para poder darles transparencia. En oscuro todo suma luz.
+// Colores como "r,g,b" para poder darles transparencia. Todo suma luz.
 const PALETA = {
-  claro: {
-    roca: '51,65,85', halo: '255,255,255', bala: '13,148,136', nucleo: '29,78,216', anillo: '29,78,216', destello: '29,78,216', aditivo: false,
-    tonos: {
-      roca: ['180,83,9', '120,72,40', '29,78,216'], hielo: ['14,116,194', '8,145,178', '29,78,216'], oro: ['180,120,10', '202,138,4', '29,78,216'],
-      verde: ['13,148,136', '21,128,61', '126,34,206'], lava: ['220,38,38', '234,88,12', '202,138,4'],
-    } satisfies Record<Tono, string[]>,
-  },
-  oscuro: {
-    roca: '203,213,225', halo: '11,20,38', bala: '94,234,212', nucleo: '255,255,255', anillo: '103,232,249', destello: '103,232,249', aditivo: true,
-    tonos: {
-      roca: ['251,191,36', '214,160,120', '255,255,255'], hielo: ['186,230,253', '103,232,249', '255,255,255'], oro: ['253,224,71', '251,191,36', '255,255,255'],
-      verde: ['94,234,212', '134,239,172', '232,121,249'], lava: ['255,122,30', '251,191,36', '255,236,180'],
-    } satisfies Record<Tono, string[]>,
-  },
+  roca: '203,213,225', halo: '11,20,38', bala: '94,234,212', nucleo: '255,255,255', anillo: '103,232,249', destello: '103,232,249',
+  tonos: {
+    roca: ['251,191,36', '214,160,120', '255,255,255'], hielo: ['186,230,253', '103,232,249', '255,255,255'], oro: ['253,224,71', '251,191,36', '255,255,255'],
+    verde: ['94,234,212', '134,239,172', '232,121,249'], lava: ['255,122,30', '251,191,36', '255,236,180'],
+  } satisfies Record<Tono, string[]>,
 };
-type Paleta = typeof PALETA.claro;
+type Paleta = typeof PALETA;
 
 const rgba = (rgb: string, a: number) => `rgba(${rgb},${a})`;
 const suave = (t: number) => 1 - (1 - t) * (1 - t);
@@ -186,6 +179,7 @@ export function crearCombate(opc: Opciones): Combate {
   let ultimo = 0;
   let temporizador = 0;
   let proximo = 0;           // cuándo toca el siguiente (ms)
+  let jugando = false;
   let ultimoLanzamiento = 0;
   let turno = 0;
   let ultimoId = 0;
@@ -335,16 +329,17 @@ export function crearCombate(opc: Opciones): Combate {
 
   const programar = (ms: number) => {
     window.clearTimeout(temporizador);
+    if (!jugando) return;
     proximo = Date.now() + ms;
     temporizador = window.setTimeout(() => {
       if (!document.hidden && !opc.pausado()) lanzar();
-      programar(azar(14000, 26000));
+      programar(azar(5500, 11000));
     }, ms);
   };
 
   // Quien dispara quiere ver más: si no hay nada en pantalla, lo siguiente llega pronto.
   const acelerar = () => {
-    if (blancos.length > 0 || Date.now() - ultimoLanzamiento < 7000) return;
+    if (!jugando || blancos.length > 0 || Date.now() - ultimoLanzamiento < 7000) return;
     if (proximo - Date.now() > 4500) programar(azar(2400, 4000));
   };
 
@@ -588,7 +583,7 @@ export function crearCombate(opc: Opciones): Combate {
       ctx.globalAlpha = 1;
       return;
     }
-    ctx.globalCompositeOperation = P.aditivo ? 'lighter' : 'source-over';
+    ctx.globalCompositeOperation = 'lighter';
     if (p.clase === 'destello' || p.clase === 'fogonazo') {
       const rad = p.clase === 'destello' ? p.r * (0.45 + 0.55 * (1 - k)) : p.r * (0.6 + 0.4 * (1 - k));
       const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, rad);
@@ -623,13 +618,13 @@ export function crearCombate(opc: Opciones): Combate {
 
   const dibujar = (t: number, dt: number) => {
     ctx.clearRect(0, 0, ancho, alto);
-    const P = document.documentElement.classList.contains('dark') ? PALETA.oscuro : PALETA.claro;
+    const P = PALETA;
     if (vista) vista.sincronizar(blancos, t, dt);
     else blancos.forEach((b) => dibujarTrazo(b, P));
     if (balas.length) {
-      ctx.globalCompositeOperation = P.aditivo ? 'lighter' : 'source-over';
+      ctx.globalCompositeOperation = 'lighter';
       ctx.shadowColor = rgba(P.bala, 0.9);
-      ctx.shadowBlur = P.aditivo ? 12 : 4;
+      ctx.shadowBlur = 12;
       for (const b of balas) dibujarBala(b, P);
       ctx.shadowBlur = 0;
       ctx.globalCompositeOperation = 'source-over';
@@ -662,13 +657,18 @@ export function crearCombate(opc: Opciones): Combate {
 
   medir();
   window.addEventListener('resize', medir);
-  programar(azar(6500, 10000)); // el primero llega pronto, para que se note
   consulta = hayBlanco;
 
   const api: Combate = {
     apuntar: (cx, cy) => (objetivo(cx, cy).ang * 180) / Math.PI,
     disparar,
     lanzar,
+    jugar: (si) => {
+      if (si === jugando) return;
+      jugando = si;
+      window.clearTimeout(temporizador);
+      if (si) programar(azar(500, 1100));
+    },
     usar3D: (v) => {
       if (!v) vista?.destruir();
       vista = v;

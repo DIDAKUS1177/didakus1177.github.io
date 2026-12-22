@@ -1,859 +1,542 @@
-import React, { useEffect, useState } from 'react';
-import { motion } from 'motion/react';
+// La hoja de vida: primero lo que hace, dónde ha trabajado y qué estudió; los cursos van
+// al final, con los de más peso a la vista. El PDF que se descarga trae lo mismo, resumido.
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Papa from 'papaparse';
-import {
-  Briefcase,
-  GraduationCap,
-  ChevronLeft,
-  Download,
-  BookOpen,
-  Search,
-  User,
-  Loader2,
-  ChevronRight,
-  Image as ImageIcon,
-  Languages,
-  Phone,
-  MessageCircle,
-  Mail,
-  Linkedin,
-  MapPin
-} from 'lucide-react';
+import { ArrowRight, ArrowUpRight, ChevronDown, Download, Linkedin, Mail, MapPin, Search } from 'lucide-react';
+import { BotonWhatsapp } from './BotonWhatsapp';
+import Cierre from './Cierre';
+import Enlace from './Enlace';
+import { CORREO, LINEAS, LINKEDIN, MENSAJES, enlaceCorreo } from './contacto';
+import CURSOS_LOCALES from './data/curriculum.json';
+import type { Vista } from './paginas';
+import Capturas from './proyectos/Capturas';
+import type { Idioma, Lugar } from './rutas';
+import { useRevelar } from './useRevelar';
 
-import fallbackCoursesData from './data/curriculum.json';
+type Texto = Record<Idioma, string>;
+type Curso = { id: string; topic: string; institute: string; type: string; name: string; hours: string; year: string; month: string };
 
-interface Course {
-  id: string;
-  topic: string;
-  institute: string;
-  type: string;
-  name: string;
-  hours: string;
-  year: string;
-  month: string;
-}
-
-const SHEET_CSV_URL = import.meta.env.VITE_CURRICULUM_SHEET_CSV_URL as string | undefined;
-
-// Carga los cursos desde una hoja de Google Sheets publicada como CSV (si está
-// configurada); si no, usa el respaldo local en src/data/curriculum.json.
-function useCourses(): { courses: Course[]; loading: boolean; fromSheet: boolean } {
-  const [courses, setCourses] = useState<Course[]>(fallbackCoursesData as Course[]);
-  const [loading, setLoading] = useState(!!SHEET_CSV_URL);
-  const [fromSheet, setFromSheet] = useState(false);
-
-  useEffect(() => {
-    if (!SHEET_CSV_URL) return;
-
-    fetch(SHEET_CSV_URL)
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.text();
-      })
-      .then((csvText) => {
-        const parsed = Papa.parse<Course>(csvText, { header: true, skipEmptyLines: true });
-        if (parsed.data.length > 0) {
-          setCourses(parsed.data);
-          setFromSheet(true);
-        }
-      })
-      .catch((err) => {
-        console.warn('No se pudo cargar el currículum desde Google Sheets, usando respaldo local.', err);
-      })
-      .finally(() => setLoading(false));
-  }, []);
-
-  return { courses, loading, fromSheet };
-}
-
-const INSTITUTE_TEXT_STYLE: Record<string, string> = {
-  platzi: 'text-[#98CA3F]',
-  sena: 'text-[#FF6E00]',
-  mintic: 'text-[#000000] bg-white px-1 rounded',
-  uptc: 'text-[#F39200]',
-  ricaute: 'text-blue-400',
-  'saber +': 'text-teal-400',
-  ipn: 'text-[#6A1B32] dark:text-[#C8A2C8]',
-};
-
-const slugify = (s: string) => s.toLowerCase().trim().replace(/\s*\+\s*$/, '-mas').replace(/[^a-z0-9]+/g, '-');
-
-// Intenta cargar public/logos/{slug}.png; si no existe, cae al texto con color de marca.
-// Para activar un logo real solo hace falta colocar el archivo con ese nombre — sin tocar código.
-const InstituteLogo = ({ institute, className = 'h-6 max-w-[110px]' }: { institute: string; className?: string }) => {
-  const [imgFailed, setImgFailed] = useState(false);
-  const key = institute.toLowerCase().trim();
-  const textStyle = INSTITUTE_TEXT_STYLE[key] ?? '';
-
-  if (!imgFailed) {
-    // Placa blanca: IPN y UPTC son oscuros y se pierden sobre fondo oscuro.
-    return (
-      <span className="inline-flex items-center justify-center bg-white rounded-md px-1.5 py-1 ring-1 ring-black/10 dark:ring-white/15">
-        <img
-          src={`/logos/${slugify(institute)}.png`}
-          alt={institute}
-          className={`${className} object-contain`}
-          onError={() => setImgFailed(true)}
-        />
-      </span>
-    );
-  }
-
-  // Mismo bug que la tabla: 'text-gray-300' solo se ve sobre fondo oscuro.
-  return <span className={`font-black tracking-tighter ${textStyle || 'text-gray-500 dark:text-gray-300'}`}>{institute}</span>;
-};
-
-const SITE_URL = 'https://didakus-portafolio.web.app/';
 const CV_PDF = '/Diego_Hernandez_Blanco_Hoja_de_Vida.pdf';
 
-// Certificacion de idioma. Los puntajes salen de la constancia oficial del
-// CENLEX y se pueden verificar en el sitio del IPN.
-const LANGUAGES = {
-  nativo: { es: 'Español — Nativo', en: 'Spanish — Native' },
-  cert: {
-    idioma: { es: 'Inglés', en: 'English' },
-    nivel: 'B1',
-    marco: { es: 'Marco Común Europeo de Referencia (MCER)', en: 'Common European Framework (CEFR)' },
-    emisor: 'CENLEX Unidad Zacatenco — Instituto Politécnico Nacional (IPN)',
-    tipo: { es: 'Examen de dominio del idioma inglés para maestría', en: 'English proficiency exam for master\'s admission' },
-    fecha: { es: 'Junio 2026 · vigente hasta junio 2027', en: 'June 2026 · valid until June 2027' },
-    verificar: 'https://www.servicios.cenlexz.ipn.mx/examenes/valida',
-    puntajes: [
-      { es: 'Comprensión de lectura', en: 'Reading comprehension', v: 90 },
-      { es: 'Comprensión auditiva', en: 'Listening comprehension', v: 90 },
-      { es: 'Expresión escrita', en: 'Written expression', v: 90 },
-      { es: 'Expresión oral', en: 'Oral expression', v: 65 },
-    ],
-  },
+// --- Cursos --------------------------------------------------------------------------
+const HOJA_CSV = import.meta.env.VITE_CURRICULUM_SHEET_CSV_URL as string | undefined;
+
+/** Los nombres de la hoja de cálculo vienen en mayúsculas y con el prefijo del SENA. */
+const legible = (nombre: string) => {
+  const sin = nombre.replace(/^(COMPLEMENTARIA VIRTUAL|CURSO ESPECIAL) EN /i, '').trim();
+  return sin === sin.toUpperCase() ? sin.charAt(0) + sin.slice(1).toLowerCase() : sin;
 };
 
-// Referencias laborales, con datos de contacto a peticion del titular del sitio.
-// Nota: son datos personales de terceros; al publicarse quedan visibles para
-// cualquiera y son rastreables por robots que recolectan correos y numeros.
-const REFERENCES = [
-  {
-    nombre: 'María Prandi',
-    cargo: { es: 'Gerente General', en: 'General Manager' },
-    org: 'Business and Human Rights',
-    tel: '+34 620 82 04 22',
-    email: 'maria.prandi@businessandhumanrights.es',
-    linkedin: null,
-  },
-  {
-    nombre: 'Iván Numpaké',
-    cargo: { es: 'Especialista en Sostenibilidad', en: 'Sustainability Specialist' },
-    org: 'BHR Colombia',
-    tel: '+57 317 501 3135',
-    email: 'ivan.numpake@businessandhumanrights.es',
-    linkedin: 'https://www.linkedin.com/in/ivan-numpake/',
-  },
-  {
-    nombre: 'Rocío Téllez',
-    cargo: { es: 'Consultora Especialista de Calidad', en: 'Quality Consultant' },
-    org: '—',
-    tel: '+57 311 811 8722',
-    email: null,
-    linkedin: 'https://www.linkedin.com/in/rocio-tellez-plazas-9912983aa/',
-  },
-  {
-    nombre: 'Felipe Torres',
-    cargo: { es: 'Especialista API — Integridad de Activos', en: 'API Specialist — Asset Integrity' },
-    org: 'ADEMINCOL',
-    tel: '+57 317 401 6701',
-    email: null,
-    linkedin: 'https://www.linkedin.com/in/felipe-torres-888066268/',
-  },
-  {
-    nombre: 'Javier Carvajal',
-    cargo: { es: 'Coordinador de Mejora Continua', en: 'Continuous Improvement Coordinator' },
-    org: 'Acerías Paz del Río',
-    tel: '+57 320 302 3095',
-    email: null,
-    linkedin: null,
-  },
-  {
-    nombre: 'Carlos Falcão',
-    cargo: { es: 'Director de Alto Horno', en: 'Blast Furnace Director' },
-    org: 'Acerías Paz del Río',
-    tel: '+57 320 890 9138',
-    email: null,
-    linkedin: 'https://www.linkedin.com/in/carlos-eduardo-falcao-de-lima-3ba44422/',
-  },
+/** Los cursos salen de una hoja de Google publicada como CSV, si está configurada; si no, de data/curriculum.json. */
+function useCursos() {
+  const [cursos, setCursos] = useState(CURSOS_LOCALES as Curso[]);
+  useEffect(() => {
+    if (!HOJA_CSV) return;
+    let vivo = true;
+    fetch(HOJA_CSV)
+      .then((r) => (r.ok ? r.text() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((texto) => {
+        const { data } = Papa.parse<Curso>(texto, { header: true, skipEmptyLines: true });
+        if (vivo && data.length) setCursos(data.map((c) => ({ ...c, name: legible(c.name) })));
+      })
+      .catch((e) => console.warn('No se pudo leer la hoja de cursos; se usa la copia local.', e));
+    return () => { vivo = false; };
+  }, []);
+  return cursos;
+}
+
+// Los que más dicen para el trabajo que busca
+const DESTACADOS: { nombre: Texto; donde: string; horas: number; ano: number }[] = [
+  { nombre: { es: 'Auditor interno integral ISO 9001', en: 'ISO 9001 integrated internal auditor' }, donde: 'UPTC', horas: 32, ano: 2024 },
+  { nombre: { es: 'Bases para analítica y ciencia de datos', en: 'Foundations of analytics and data science' }, donde: 'Platzi', horas: 40, ano: 2025 },
+  { nombre: { es: 'Calidad del software en el proceso de desarrollo', en: 'Software quality in the development process' }, donde: 'SENA', horas: 40, ano: 2023 },
+  { nombre: { es: 'Códigos y normas de soldadura', en: 'Welding codes and standards' }, donde: 'SENA', horas: 40, ano: 2022 },
+  { nombre: { es: 'Bases de datos con SQL', en: 'Databases with SQL' }, donde: 'Platzi', horas: 24, ano: 2025 },
+  { nombre: { es: 'Power BI', en: 'Power BI' }, donde: 'Platzi', horas: 17, ano: 2025 },
+  { nombre: { es: 'Aplicaciones sin código con AppSheet', en: 'No-code apps with AppSheet' }, donde: 'Platzi', horas: 17, ano: 2025 },
+  { nombre: { es: 'Trabajo en alturas, trabajador autorizado', en: 'Authorized worker for work at heights' }, donde: 'SENA', horas: 32, ano: 2022 },
 ];
 
-// Experiencia laboral. `photos` = cuántas imágenes hay en
-// public/experiencia/{id}/{1..n}.webp — al subirlas y aumentar el número
-// aparecen solas, sin tocar nada más.
-const EXPERIENCE = [
+// --- Experiencia -----------------------------------------------------------------------
+type Cargo = {
+  id: string; cargo: Texto; donde: string; cuando: Texto; hechos: Record<Idioma, string[]>;
+  /** Cuántas fotos hay en public/experiencia/{id}/ (1.webp, 2.webp…). */
+  fotos?: number;
+  proyecto?: Lugar;
+};
+const EXPERIENCIA: Cargo[] = [
   {
     id: 'erpsoft',
-    photos: 0,
-    title: 'Desarrollador de Software PHP (OPS)',
-    org: 'ERPSOFT S.A.S.',
-    period: 'Mar 2026 – Actualidad',
-    bullets: [
-      'Desarrollo en PHP y SQL Server del sistema de declaración del impuesto de Industria y Comercio (ICA), retención y autorretención para las alcaldías de Paipa, Guateque, Macanal y Sutatenza, con formularios en PDF firmados.',
-      'Pagos en línea con Wompi y PSE, pago manual con cálculo de intereses, recaudo por documento y módulo de informes.',
-      'Portal de pago del impuesto predial para Paipa, Guateque, Sutatenza, La Capilla y Santa Rosa de Viterbo: consulta, factura con código de barras, pago por PSE en cuatro municipios y paz y salvo oficial con firma en Paipa.',
-      'Mantengo y amplío el sistema con el que esas cinco alcaldías liquidan y recaudan el predial (Laravel y SQL Server): informes en Excel y PDF, roles y permisos, y carga de resoluciones catastrales del IGAC.',
-    ],
-    en: {
-      title: 'PHP Software Developer (contractor)',
-      period: 'Mar 2026 – Present',
-      bullets: [
-        'PHP and SQL Server development of the municipal business tax (ICA), withholding and self-withholding filing system for the municipalities of Paipa, Guateque, Macanal and Sutatenza, with signed PDF forms.',
-        'Online payments with Wompi and PSE, manual payment with interest calculation, collection by document and a reporting module.',
-        'Property tax payment portal for Paipa, Guateque, Sutatenza, La Capilla and Santa Rosa de Viterbo: property lookup, barcoded invoices, PSE payments in four municipalities and an official signed clearance certificate in Paipa.',
-        'I maintain and extend the system those five municipalities use to assess and collect property tax (Laravel and SQL Server): Excel and PDF reports, roles and permissions, and loading of IGAC cadastral resolutions.',
+    cargo: { es: 'Desarrollador de software PHP (prestación de servicios)', en: 'PHP software developer (contractor)' },
+    donde: 'ERPSOFT S.A.S.',
+    cuando: { es: 'Mar 2026 – hoy', en: 'Mar 2026 – present' },
+    hechos: {
+      es: [
+        'Desarrollo en PHP y SQL Server el sistema con el que Paipa, Guateque, Macanal y Sutatenza reciben la declaración de Industria y Comercio (ICA), la retención y la autorretención, con el formulario firmado en PDF.',
+        'Pagos en línea con Wompi y PSE, pago manual con cálculo de intereses, recaudo por documento e informes.',
+        'Portal para pagar el predial en Paipa, Guateque, Sutatenza, La Capilla y Santa Rosa de Viterbo: consulta, factura con código de barras, PSE en cuatro municipios y paz y salvo con firma en Paipa.',
+        'Mantengo y amplío el sistema con el que esas cinco alcaldías liquidan y recaudan el predial (Laravel y SQL Server): informes en Excel y PDF, permisos y carga de resoluciones catastrales del IGAC.',
+      ],
+      en: [
+        'I develop in PHP and SQL Server the system Paipa, Guateque, Macanal and Sutatenza use to receive business tax (ICA), withholding and self-withholding returns, with the signed PDF form.',
+        'Online payments with Wompi and PSE, manual payment with interest calculation, collection by document and reports.',
+        'Property tax payment portal for Paipa, Guateque, Sutatenza, La Capilla and Santa Rosa de Viterbo: lookup, barcoded invoice, PSE in four municipalities and a signed clearance certificate in Paipa.',
+        'I maintain and extend the system those five municipalities use to assess and collect property tax (Laravel and SQL Server): Excel and PDF reports, permissions and loading of IGAC cadastral resolutions.',
       ],
     },
+    proyecto: { pagina: 'projects', ancla: 'proyecto-6' },
   },
   {
-    id: 'ccd-uptc',
-    photos: 0,
-    title: 'Gestor de Proyectos y Procesos (OPS)',
-    org: 'CÁMARA DE COMERCIO DE DUITAMA / UPTC',
-    period: 'Sep 2025 – Feb 2026',
-    bullets: [
-      'Lideré la reestructuración y análisis de procesos operativos, logrando una estandarización que optimizó los tiempos de respuesta interinstitucionales.',
-      'Implementé metodologías ágiles para la gestión de proyectos conjuntos, asegurando el cumplimiento de cronogramas y entregables clave.',
-      'Desarrollé tableros de control y KPIs para el monitoreo en tiempo real del desempeño de los proyectos asignados.',
-    ],
-    en: {
-      title: 'Project and Process Manager (contractor)',
-      period: 'Sep 2025 – Feb 2026',
-      bullets: [
-        'Led the restructuring and analysis of operating processes, achieving a standardization that shortened inter-institutional response times.',
-        'Applied agile methods to joint project management, meeting schedules and key deliverables.',
-        'Built dashboards and KPIs to monitor the performance of the assigned projects in real time.',
+    id: 'ademincol',
+    cargo: { es: 'Ingeniero desarrollador, integridad de activos', en: 'Developer engineer, asset integrity' },
+    donde: 'ADEMINCOL',
+    cuando: { es: 'Jul 2024 – hoy', en: 'Jul 2024 – present' },
+    hechos: {
+      es: [
+        'Integridad de activos industriales con las normas API 570, 580 y 581, y ASME.',
+        'Integré 20 aplicaciones móviles de inspección en una plataforma propia (FastAPI, PostgreSQL y React) que genera los informes técnicos en Excel y PDF.',
+        'Pasé a Python el programa de inspección basada en riesgo (API 581) y lo validé en 433 de 433 variables contra el caso de referencia.',
+        'Tableros en Power BI para ver los riesgos y planear con ellos la inspección.',
+      ],
+      en: [
+        'Industrial asset integrity under API 570, 580 and 581, and ASME.',
+        'I integrated 20 mobile inspection apps into an in-house platform (FastAPI, PostgreSQL and React) that generates the technical reports in Excel and PDF.',
+        'I moved the risk-based inspection program (API 581) to Python and validated it on 433 of 433 variables against the reference case.',
+        'Power BI dashboards to see the risks and plan inspections around them.',
       ],
     },
   },
   {
     id: 'bhr',
-    photos: 0,
-    title: 'Desarrollador de Software y Analista de Datos',
-    org: 'BUSINESS AND HUMAN RIGHTS (BHR)',
-    period: 'Proyecto',
-    bullets: [
-      'Plataforma de evaluación de debida diligencia para proveedores de café (React, Express, PostgreSQL y Google Cloud). Amplié su Maturity Assessment de derechos humanos para incluir la debida diligencia ambiental.',
-      'Encuestas a trabajadores del café en México (Chiapas y Veracruz) y Colombia (Huila y Risaralda). Para México hice la app de campo sin internet, el manual de encuestadores y el tablero de control de calidad.',
-      'Country Risk Compass: dashboards de riesgo país en derechos humanos con 194 países, 16 indicadores e informes en PDF a la medida.',
-    ],
-    en: {
-      title: 'Software Developer and Data Analyst',
-      period: 'Project-based',
-      bullets: [
-        'Due diligence assessment platform for coffee suppliers (React, Express, PostgreSQL and Google Cloud). I extended its human rights Maturity Assessment to cover environmental due diligence.',
+    cargo: { es: 'Desarrollador de software y analista de datos', en: 'Software developer and data analyst' },
+    donde: 'Business and Human Rights (BHR)',
+    cuando: { es: 'Por proyecto', en: 'Project-based' },
+    hechos: {
+      es: [
+        'Plataforma para evaluar la debida diligencia de proveedores de café (React, Express, PostgreSQL y Google Cloud). Amplié su evaluación de madurez en derechos humanos con la parte ambiental.',
+        'Encuestas a trabajadores del café en México (Chiapas y Veracruz) y Colombia (Huila y Risaralda). Para México hice la app de campo sin internet, el manual de encuestadores y el tablero de control de calidad.',
+        'Country Risk Compass: riesgo país en derechos humanos con 194 países, 16 indicadores e informes en PDF a la medida.',
+      ],
+      en: [
+        'Platform to assess the due diligence of coffee suppliers (React, Express, PostgreSQL and Google Cloud). I extended its human rights maturity assessment with the environmental side.',
         'Surveys of coffee workers in Mexico (Chiapas and Veracruz) and Colombia (Huila and Risaralda). For Mexico I built the offline field app, the enumerator manual and the quality-control dashboard.',
-        'Country Risk Compass: human rights country-risk dashboards covering 194 countries and 16 indicators, with custom PDF reports.',
+        'Country Risk Compass: human rights country risk with 194 countries, 16 indicators and custom PDF reports.',
       ],
     },
+    proyecto: { pagina: 'projects', ancla: 'proyecto-1' },
   },
   {
-    id: 'ademincol',
-    photos: 0,
-    title: 'Ingeniero Desarrollador de Integridad de Activos',
-    org: 'ADEMINCOL',
-    period: 'Jul 2024 – Actualidad',
-    bullets: [
-      'Gestión de integridad de activos industriales aplicando normativas API (580, 581, 570) y ASME.',
-      'Integración de 20 aplicaciones móviles de inspección en una plataforma propia (FastAPI, PostgreSQL y React) que genera los informes técnicos en Excel y PDF.',
-      'Migración del programa de inspección basada en riesgo (API 581) a Python, validado en 433 de 433 variables contra el caso de referencia.',
-      'Diseño de dashboards en Power BI para la visualización de riesgos y toma de decisiones basada en datos (RBI).',
-    ],
-    en: {
-      title: 'Asset Integrity Developer Engineer',
-      period: 'Jul 2024 – Present',
-      bullets: [
-        'Industrial asset integrity management under API (580, 581, 570) and ASME standards.',
-        'Integrated 20 mobile inspection apps into an in-house platform (FastAPI, PostgreSQL and React) that generates the technical reports in Excel and PDF.',
-        'Migrated the risk-based inspection program (API 581) to Python, validated on 433 of 433 variables against the reference case.',
-        'Power BI dashboards for risk visualization and data-driven decisions (RBI).',
+    id: 'ccd-uptc',
+    cargo: { es: 'Gestor de proyectos y procesos (prestación de servicios)', en: 'Project and process manager (contractor)' },
+    donde: 'Cámara de Comercio de Duitama · UPTC',
+    cuando: { es: 'Sep 2025 – Feb 2026', en: 'Sep 2025 – Feb 2026' },
+    hechos: {
+      es: [
+        'Reorganicé y estandaricé los procesos operativos entre las dos instituciones, y con eso mejoraron los tiempos de respuesta.',
+        'Llevé los proyectos conjuntos con metodologías ágiles, cuidando cronogramas y entregas.',
+        'Hice los tableros e indicadores para seguir en tiempo real los proyectos a mi cargo.',
+      ],
+      en: [
+        'I reorganized and standardized the operating processes between the two institutions, which improved response times.',
+        'I ran the joint projects with agile methods, keeping track of schedules and deliverables.',
+        'I built the dashboards and indicators to follow my projects in real time.',
       ],
     },
   },
   {
     id: 'laboratorio',
-    photos: 0,
-    title: 'Auditor de Calidad y Procesos',
-    org: 'LABORATORIO DE PRUEBAS ELECTROMECÁNICAS',
-    period: 'Feb 2024 – Abr 2024',
-    bullets: [
-      'Ejecuté auditorías internas bajo normas ISO 17025 e ISO 9001, optimizando el sistema de gestión documental.',
-      'Implementé controles en Power BI para el seguimiento de indicadores de calidad en tiempo real.',
-    ],
-    en: {
-      title: 'Quality and Process Auditor',
-      period: 'Feb 2024 – Apr 2024',
-      bullets: [
-        'Ran internal audits under ISO 17025 and ISO 9001, improving the document management system.',
-        'Built Power BI controls to track quality indicators in real time.',
+    cargo: { es: 'Auditor de calidad y procesos', en: 'Quality and process auditor' },
+    donde: 'Laboratorio de Pruebas Electromecánicas',
+    cuando: { es: 'Feb – Abr 2024', en: 'Feb – Apr 2024' },
+    hechos: {
+      es: [
+        'Auditorías internas con las normas ISO 17025 e ISO 9001, y mejoras al sistema de gestión documental.',
+        'Controles en Power BI para seguir los indicadores de calidad en tiempo real.',
+      ],
+      en: [
+        'Internal audits under ISO 17025 and ISO 9001, and improvements to the document management system.',
+        'Power BI controls to follow the quality indicators in real time.',
       ],
     },
   },
   {
     id: 'paz-del-rio',
-    photos: 7,
-    title: 'Ingeniero de Mejora Continua – Alto Horno',
-    org: 'ACERÍAS PAZ DEL RÍO',
-    period: 'Ene 2023 – Dic 2023',
-    bullets: [
-      'Lideré proyectos de mejora continua utilizando herramientas estadísticas (Minitab, Python) para identificar y eliminar cuellos de botella en producción.',
-      'Desarrollé e implementé herramientas de control en Power BI y Excel Avanzado, mejorando la visibilidad operativa y la toma de decisiones.',
-      'Apoyé la implementación y mantenimiento de sistemas de gestión integral (Hitch) bajo normas ISO.',
-    ],
-    en: {
-      title: 'Continuous Improvement Engineer – Blast Furnace',
-      period: 'Jan 2023 – Dec 2023',
-      bullets: [
-        'Led continuous improvement projects with statistical tools (Minitab, Python) to find and remove production bottlenecks.',
-        'Built control tools in Power BI and advanced Excel, improving operational visibility and decision-making.',
-        'Supported the implementation and upkeep of integrated management systems (Hitch) under ISO standards.',
+    cargo: { es: 'Ingeniero de mejora continua, alto horno', en: 'Continuous improvement engineer, blast furnace' },
+    donde: 'Acerías Paz del Río',
+    cuando: { es: 'Ene – Dic 2023', en: 'Jan – Dec 2023' },
+    hechos: {
+      es: [
+        'Proyectos de mejora continua con Minitab y Python para encontrar y quitar los cuellos de botella de producción.',
+        'Herramientas de control en Power BI y Excel para ver cómo iba la operación y decidir con datos.',
+        'Apoyé la implementación y el mantenimiento de los sistemas de gestión integral (Hitch) bajo normas ISO.',
+      ],
+      en: [
+        'Continuous improvement projects with Minitab and Python to find and remove production bottlenecks.',
+        'Control tools in Power BI and Excel to see how the operation was running and decide with data.',
+        'I supported the implementation and upkeep of the integrated management systems (Hitch) under ISO standards.',
       ],
     },
+    fotos: 7,
+    proyecto: { pagina: 'projects', ancla: 'proyecto-4' },
   },
 ];
 
-// Tira de fotos de cada experiencia. Misma mecánica que el carrusel de
-// proyectos: transición por CSS, con flechas cuando hay más de una.
-const ExperiencePhotos = ({ exp, lang }: { exp: (typeof EXPERIENCE)[number]; lang: 'es' | 'en' }) => {
-  const [i, setI] = useState(0);
+// --- Formación --------------------------------------------------------------------------
+const FORMACION: { logo: string; titulo: Texto; donde: string; cuando: string; estado?: Texto; temas: Texto }[] = [
+  {
+    logo: 'ipn',
+    titulo: { es: 'Maestría en Informática', en: 'Master’s in Informatics' },
+    donde: 'Instituto Politécnico Nacional (IPN), México',
+    cuando: '2026 – 2028',
+    estado: { es: 'En curso', en: 'In progress' },
+    temas: { es: 'Investigación aplicada, sistemas inteligentes, ingeniería de software y datos a gran escala.', en: 'Applied research, intelligent systems, software engineering and large-scale data.' },
+  },
+  {
+    logo: 'sena',
+    titulo: { es: 'Tecnólogo en Aplicaciones para Cloud', en: 'Technologist in Cloud Applications' },
+    donde: 'SENA, Colombia',
+    cuando: '2025 – 2026',
+    estado: { es: 'En certificación', en: 'Awaiting certification' },
+    temas: { es: 'Contenedores y Docker, servicios administrados, integración continua y despliegue en la nube.', en: 'Containers and Docker, managed services, continuous integration and cloud deployment.' },
+  },
+  {
+    logo: 'uptc',
+    titulo: { es: 'Especialización en Gestión de la Productividad y Mejoramiento Continuo', en: 'Postgraduate specialization in Productivity Management and Continuous Improvement' },
+    donde: 'Universidad Pedagógica y Tecnológica de Colombia (UPTC)',
+    cuando: '2023 – 2024',
+    temas: { es: 'Lean Manufacturing, Six Sigma, Kaizen, medición de la productividad y estandarización de procesos.', en: 'Lean Manufacturing, Six Sigma, Kaizen, productivity measurement and process standardization.' },
+  },
+  {
+    logo: 'sena',
+    titulo: { es: 'Tecnólogo en Análisis y Desarrollo de Sistemas de Información', en: 'Technologist in Information Systems Analysis and Development' },
+    donde: 'SENA, Colombia',
+    cuando: '2022 – 2024',
+    temas: { es: 'Análisis de requisitos, modelado de bases de datos, SQL y ciclo de vida del software.', en: 'Requirements analysis, database modeling, SQL and the software life cycle.' },
+  },
+  {
+    logo: 'uptc',
+    titulo: { es: 'Ingeniería Metalúrgica', en: 'Metallurgical Engineering' },
+    donde: 'Universidad Pedagógica y Tecnológica de Colombia (UPTC)',
+    cuando: '2018 – 2023',
+    temas: { es: 'Siderurgia, ciencia de materiales, ensayos no destructivos e integridad de activos. Grupos de investigación INCITEMA y GIMEP.', en: 'Steelmaking, materials science, non-destructive testing and asset integrity. INCITEMA and GIMEP research groups.' },
+  },
+];
 
-  if (exp.photos === 0) return null;
+// Los puntajes salen de la constancia del CENLEX, que se puede verificar en el sitio del IPN
+const INGLES: { que: Texto; v: number }[] = [
+  { que: { es: 'Lectura', en: 'Reading' }, v: 90 },
+  { que: { es: 'Escucha', en: 'Listening' }, v: 90 },
+  { que: { es: 'Escritura', en: 'Writing' }, v: 90 },
+  { que: { es: 'Conversación', en: 'Speaking' }, v: 65 },
+];
+const VERIFICAR = 'https://www.servicios.cenlexz.ipn.mx/examenes/valida';
 
-  return (
-    <div className="relative aspect-[16/9] rounded-2xl overflow-hidden mb-5 bg-gray-200 dark:bg-black/40 group/exp">
-      {Array.from({ length: exp.photos }).map((_, n) => (
-        <img
-          key={n}
-          src={`/experiencia/${exp.id}/${n + 1}.webp`}
-          alt={`${lang === 'es' ? exp.title : exp.en.title} — ${n + 1}`}
-          loading="lazy"
-          className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-500 ${
-            n === i ? 'opacity-100' : 'opacity-0'
-          }`}
-        />
-      ))}
-      {exp.photos > 1 && (
-        <>
-          <button
-            onClick={() => setI((p) => (p - 1 + exp.photos) % exp.photos)}
-            aria-label="Anterior"
-            className="absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/35 hover:bg-black/60 text-white/80 hover:text-white flex items-center justify-center opacity-60 group-hover/exp:opacity-100 transition-all"
-          >
-            <ChevronLeft size={18} />
-          </button>
-          <button
-            onClick={() => setI((p) => (p + 1) % exp.photos)}
-            aria-label="Siguiente"
-            className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/35 hover:bg-black/60 text-white/80 hover:text-white flex items-center justify-center opacity-60 group-hover/exp:opacity-100 transition-all"
-          >
-            <ChevronRight size={18} />
-          </button>
+// Sin teléfonos ni correos: son datos de otras personas y aquí los leería cualquiera
+const REFERENCIAS: { nombre: string; cargo: Texto; donde?: string; linkedin?: string }[] = [
+  { nombre: 'María Prandi', cargo: { es: 'Gerente general', en: 'General manager' }, donde: 'Business and Human Rights' },
+  { nombre: 'Iván Numpaké', cargo: { es: 'Especialista en sostenibilidad', en: 'Sustainability specialist' }, donde: 'BHR Colombia', linkedin: 'https://www.linkedin.com/in/ivan-numpake/' },
+  { nombre: 'Rocío Téllez', cargo: { es: 'Consultora especialista en calidad', en: 'Quality consultant' }, linkedin: 'https://www.linkedin.com/in/rocio-tellez-plazas-9912983aa/' },
+  { nombre: 'Felipe Torres', cargo: { es: 'Especialista API, integridad de activos', en: 'API specialist, asset integrity' }, donde: 'ADEMINCOL', linkedin: 'https://www.linkedin.com/in/felipe-torres-888066268/' },
+  { nombre: 'Javier Carvajal', cargo: { es: 'Coordinador de mejora continua', en: 'Continuous improvement coordinator' }, donde: 'Acerías Paz del Río' },
+  { nombre: 'Carlos Falcão', cargo: { es: 'Director de alto horno', en: 'Blast furnace director' }, donde: 'Acerías Paz del Río', linkedin: 'https://www.linkedin.com/in/carlos-eduardo-falcao-de-lima-3ba44422/' },
+];
 
-          <div className="absolute bottom-2 right-2 px-2 py-0.5 rounded-full bg-black/45 text-[9px] font-bold text-white/85">
-            {i + 1} / {exp.photos}
-          </div>
-
-          <div className="absolute bottom-2 left-1/2 -translate-x-1/2 flex gap-1.5">
-            {Array.from({ length: exp.photos }).map((_, n) => (
-              <button
-                key={n}
-                onClick={() => setI(n)}
-                aria-label={`Ver foto ${n + 1}`}
-                className={`h-1 rounded-full transition-all ${
-                  n === i ? 'w-4 bg-brand' : 'w-1 bg-white/60 hover:bg-white/90'
-                }`}
-              />
-            ))}
-          </div>
-        </>
-      )}
-    </div>
-  );
+const T = {
+  es: {
+    oficio: 'Desarrollador de software e ingeniero metalúrgico',
+    lugar: 'Ciudad de México', bajar: 'Descargar en PDF', escribir: 'Escríbeme',
+    perfil: 'Perfil',
+    parrafos: [
+      'Hago software para trabajos que todavía dependen de formatos, Excel y correos: aplicaciones de campo, informes que se arman solos, portales de pago y tableros.',
+      'Soy ingeniero metalúrgico y especialista en gestión de la productividad. Empecé en el alto horno de Acerías Paz del Río y hoy desarrollo para inspección industrial, alcaldías y una consultora de derechos humanos. Vivo en Ciudad de México, donde curso la Maestría en Informática del IPN.',
+    ],
+    datos: [
+      ['Desarrollo', 'Python y FastAPI, React, PHP y Laravel, AppSheet, Google Cloud'],
+      ['Datos', 'SQL Server, PostgreSQL, Power BI, Tableau, R y Minitab'],
+      ['Normas', 'API 570, 580 y 581, ASME, ISO 9001 e ISO 17025'],
+    ],
+    experiencia: 'Experiencia', proyecto: 'Ver el proyecto', planta: 'Alto horno de Acerías Paz del Río',
+    formacion: 'Formación', cursos: 'Cursos',
+    todos: (n: number) => `Ver los ${n} cursos`, menos: 'Mostrar menos', buscar: 'Buscar un curso', todas: 'Todos los temas', nada: 'Ningún curso coincide con esa búsqueda.',
+    curso: 'Curso', institucion: 'Institución', horas: 'Horas', fecha: 'Fecha',
+    idiomas: 'Idiomas', materna: 'Español, lengua materna', ingles: 'Inglés B1',
+    inglesTexto: 'Examen del CENLEX Zacatenco (IPN) para maestría, junio de 2026. Puntaje sobre 100:', verificar: 'Verificar la constancia en el IPN',
+    referencias: 'Referencias', referenciasTexto: 'Comparto sus teléfonos y correos cuando el proceso llegue a ese punto.', perfilDe: 'LinkedIn de',
+    codigo: 'Este código abre el portafolio en el celular.', codigoAlt: 'Código QR del portafolio de Diego Hernández',
+    cierre: '¿Buscas a alguien con este perfil?', cierreTexto: 'Cuéntame de la vacante o del proyecto. Respondo por WhatsApp o por correo.', cierreBoton: 'Hablemos',
+  },
+  en: {
+    oficio: 'Software developer and metallurgical engineer',
+    lugar: 'Mexico City', bajar: 'Download as PDF', escribir: 'Message me',
+    perfil: 'Profile',
+    parrafos: [
+      'I build software for work that still depends on forms, spreadsheets and email: field apps, reports that write themselves, payment portals and dashboards.',
+      'I am a metallurgical engineer with a specialization in productivity management. I started at the Acerías Paz del Río blast furnace and today I develop for industrial inspection, municipalities and a human rights consultancy. I live in Mexico City, where I am doing a master’s in informatics at IPN.',
+    ],
+    datos: [
+      ['Development', 'Python and FastAPI, React, PHP and Laravel, AppSheet, Google Cloud'],
+      ['Data', 'SQL Server, PostgreSQL, Power BI, Tableau, R and Minitab'],
+      ['Standards', 'API 570, 580 and 581, ASME, ISO 9001 and ISO 17025'],
+    ],
+    experiencia: 'Experience', proyecto: 'See the project', planta: 'Acerías Paz del Río blast furnace',
+    formacion: 'Education', cursos: 'Courses',
+    todos: (n: number) => `See all ${n} courses`, menos: 'Show less', buscar: 'Search a course', todas: 'All topics', nada: 'No course matches that search.',
+    curso: 'Course', institucion: 'Institution', horas: 'Hours', fecha: 'Date',
+    idiomas: 'Languages', materna: 'Spanish, native', ingles: 'English B1',
+    inglesTexto: 'CENLEX Zacatenco (IPN) exam for master’s admission, June 2026. Scores out of 100:', verificar: 'Verify the certificate at IPN',
+    referencias: 'References', referenciasTexto: 'I share their phone numbers and emails when the process gets to that point.', perfilDe: 'LinkedIn of',
+    codigo: 'This code opens the portfolio on your phone.', codigoAlt: 'QR code to Diego Hernández’s portfolio',
+    cierre: 'Looking for someone with this profile?', cierreTexto: 'Tell me about the position or the project. I reply by WhatsApp or email.', cierreBoton: 'Let’s talk',
+  },
 };
 
-// Formación académica, de lo más reciente a lo más antiguo.
-const EDUCATION = [
-  {
-    logo: 'IPN',
-    title: 'Maestría en Informática',
-    en: "Master's Degree in Informatics",
-    highlights: ['Investigación aplicada', 'Sistemas inteligentes', 'Ingeniería de software', 'Datos a gran escala'],
-    highlightsEn: ['Applied research', 'Intelligent systems', 'Software engineering', 'Large-scale data'],
-    institute: 'Instituto Politécnico Nacional (IPN) · México',
-    years: '2026 – 2028',
-    status: { es: 'En curso', en: 'In progress' },
-    desc: {
-      es: 'Formación avanzada en ciencias de la computación e ingeniería de software, orientada a la investigación aplicada en sistemas inteligentes y tratamiento de datos a gran escala.',
-      en: 'Advanced training in computer science and software engineering, focused on applied research in intelligent systems and large-scale data processing.',
-    },
-  },
-  {
-    logo: 'SENA',
-    title: 'Tecnólogo en Aplicaciones para Cloud',
-    en: 'Technologist Degree in Cloud Applications',
-    highlights: ['Arquitecturas escalables', 'Contenedores y Docker', 'Servicios administrados', 'Integración continua', 'Despliegue en la nube'],
-    highlightsEn: ['Scalable architectures', 'Containers and Docker', 'Managed services', 'Continuous integration', 'Cloud deployment'],
-    institute: 'SENA',
-    years: '2025 – 2026',
-    status: { es: 'En certificación', en: 'Awaiting certification' },
-    desc: {
-      es: 'Desarrollo y despliegue de aplicaciones en la nube: arquitecturas escalables, contenedores, servicios administrados e integración continua.',
-      en: 'Development and deployment of cloud applications: scalable architectures, containers, managed services and continuous integration.',
-    },
-  },
-  {
-    logo: 'SENA',
-    title: 'Tecnólogo en Análisis y Desarrollo de Sistemas de Información',
-    en: 'Technologist Degree in Information Systems Analysis and Development',
-    highlights: ['Desarrollo en Power BI', 'AppSheet y low-code', 'Modelado de bases de datos', 'SQL', 'Ciclo de vida del software', 'Análisis de requisitos'],
-    highlightsEn: ['Power BI development', 'AppSheet and low-code', 'Database modeling', 'SQL', 'Software life cycle', 'Requirements analysis'],
-    institute: 'SENA',
-    years: '2022 – 2024',
-    status: null,
-    desc: {
-      es: 'Análisis, diseño y construcción de sistemas de información: modelado de bases de datos, desarrollo de software y gestión del ciclo de vida de las aplicaciones.',
-      en: 'Analysis, design and construction of information systems: database modeling, software development and application lifecycle management.',
-    },
-  },
-  {
-    logo: 'UPTC',
-    title: 'Especialización en Gestión de la Productividad y Mejoramiento Continuo',
-    en: 'Postgraduate Specialization in Productivity Management and Continuous Improvement',
-    highlights: ['Lean Manufacturing', 'Six Sigma', 'Kaizen', 'Indicadores de productividad', 'Estandarización de procesos'],
-    highlightsEn: ['Lean Manufacturing', 'Six Sigma', 'Kaizen', 'Productivity indicators', 'Process standardization'],
-    institute: 'Universidad Pedagógica y Tecnológica de Colombia (UPTC)',
-    years: '2023 – 2024',
-    status: null,
-    desc: {
-      es: 'Metodologías de mejora continua aplicadas a la industria (Lean Manufacturing, Six Sigma, Kaizen), medición de productividad y estandarización de procesos operativos.',
-      en: 'Continuous improvement methodologies applied to industry (Lean Manufacturing, Six Sigma, Kaizen), productivity measurement and operational process standardization.',
-    },
-  },
-  {
-    logo: 'UPTC',
-    title: 'Ingeniería Metalúrgica',
-    en: 'Metallurgical Engineering',
-    highlights: ['Grupo de investigación INCITEMA', 'Grupo GIMEP', 'Metalurgia extractiva', 'Ensayos no destructivos (END)', 'Ciencia de materiales', 'Siderurgia', 'Caracterización de materiales', 'Integridad de activos'],
-    highlightsEn: ['INCITEMA research group', 'GIMEP group', 'Extractive metallurgy', 'Non-destructive testing (NDT)', 'Materials science', 'Steelmaking', 'Materials characterization', 'Asset integrity'],
-    institute: 'Universidad Pedagógica y Tecnológica de Colombia (UPTC)',
-    years: '2018 – 2023',
-    status: null,
-    desc: {
-      es: 'Base de ingeniería en procesos siderúrgicos, ciencia de materiales, integridad de activos y control de calidad, sustento técnico de mi trabajo en entornos industriales.',
-      en: 'Engineering foundation in steelmaking processes, materials science, asset integrity and quality control — the technical grounding for my work in industrial environments.',
-    },
-  },
-];
-
-interface ResumeProps {
-  onBack: () => void;
-  lang: 'es' | 'en';
+function Bloque({ titulo, children }: { titulo: string; children: ReactNode }) {
+  return (
+    <section className="border-t border-white/15 py-12 lg:grid lg:grid-cols-[14rem_1fr] lg:gap-14 lg:py-16 print:py-6!">
+      <h2 className="text-[clamp(2rem,3vw,2.6rem)]! lg:sticky lg:top-24 lg:self-start">{titulo}</h2>
+      <div className="mt-6 min-w-0 lg:mt-1.5">{children}</div>
+    </section>
+  );
 }
 
-export const Resume: React.FC<ResumeProps> = ({ onBack, lang }) => {
-  const [searchTerm, setSearchTerm] = useState('');
-  const [topicFilter, setTopicFilter] = useState('');
-  const [instituteFilter, setInstituteFilter] = useState('');
-  const [typeFilter, setTypeFilter] = useState('');
-  const { courses, loading, fromSheet } = useCourses();
-
-  const topics = Array.from(new Set(courses.map(c => c.topic))).filter(Boolean).sort();
-  const institutes = Array.from(new Set(courses.map(c => c.institute))).filter(Boolean).sort();
-  const types = Array.from(new Set(courses.map(c => c.type))).filter(Boolean).sort();
-
-  const filteredCourses = courses.filter(course =>
-    (course.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      course.topic.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      course.institute.toLowerCase().includes(searchTerm.toLowerCase())) &&
-    (topicFilter === '' || course.topic === topicFilter) &&
-    (instituteFilter === '' || course.institute === instituteFilter) &&
-    (typeFilter === '' || course.type === typeFilter)
-  );
-
-  const selectClass =
-    "bg-white dark:bg-white/5 border border-gray-300 dark:border-white/10 rounded-xl px-4 py-2.5 text-sm text-gray-800 dark:text-gray-200 focus:outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 hover:border-gray-400 dark:hover:border-white/25 transition-colors cursor-pointer";
+function Cursos({ lang }: { lang: Idioma }) {
+  const t = T[lang];
+  const cursos = useCursos();
+  const [abierto, setAbierto] = useState(false);
+  const [busca, setBusca] = useState('');
+  const [tema, setTema] = useState('');
+  const temas = [...new Set<string>(cursos.map((c: Curso) => c.topic))].filter(Boolean).sort((a, b) => a.localeCompare(b, 'es'));
+  const plano = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const cuando = (c: Curso) => (Number(c.year) || 0) * 12 + (Number(c.month) || 0);
+  const lista = cursos
+    .filter((c: Curso) => (!tema || c.topic === tema) && plano(`${c.name} ${c.institute} ${c.topic}`).includes(plano(busca.trim())))
+    .sort((a, b) => cuando(b) - cuando(a));          // los más recientes primero
 
   return (
-    <div className="min-h-screen text-gray-900 dark:text-white transition-colors duration-300 py-12 px-5 sm:px-8">
-      <div className="max-w-5xl mx-auto">
-        
-        {/* Header */}
-        <motion.div 
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="pb-12 mb-12 border-b border-black/20 dark:border-white/20 relative flex flex-col md:flex-row items-center gap-8 md:gap-12"
-        >
-          <div className="w-32 h-32 md:w-48 md:h-48 shrink-0 rounded-full overflow-hidden border border-black/10 dark:border-white/10 shadow-[0_30px_60px_-25px_rgba(0,0,0,0.5)]">
-            <img src="/profile.webp" alt="Diego Hernández" className="w-full h-full object-cover" />
-          </div>
-          <div>
-            <h1 className="font-display text-[clamp(2.4rem,6vw,4.6rem)] leading-[0.98] tracking-tight mb-4">Diego Alejandro <span className="italic text-brand">Hernández Blanco</span></h1>
-            <h2 className="text-xs md:text-sm uppercase tracking-[0.18em] text-gray-600 dark:text-gray-400 font-medium mb-6 leading-relaxed">
-              {lang === 'es'
-                ? 'Desarrollador de Software | Ingeniero Metalúrgico | Data Scientist | Especialista en Mejora Continua'
-                : 'Software Developer | Metallurgical Engineer | Data Scientist | Continuous Improvement Specialist'}
-            </h2>
-            <div className="flex flex-wrap gap-4 text-gray-600 dark:text-gray-400 text-sm mb-6">
-              <span className="inline-flex items-center gap-1.5"><MapPin size={15} /> Ciudad de México (CDMX)</span>
-              {/* El numero mexicano va primero: el sitio se dirige sobre todo
-                  a reclutadores locales y una linea de MX baja la friccion. */}
-              <span className="inline-flex items-center gap-1.5"><Phone size={15} /> +52 56 4790 1745 (MX)</span>
-              <span className="inline-flex items-center gap-1.5"><Phone size={15} /> +57 321 629 1861 (CO)</span>
-              <span className="inline-flex items-center gap-1.5"><Mail size={15} /> dialhebl.dh@gmail.com</span>
-            </div>
+    <>
+      <ul className="grid gap-x-10 sm:grid-cols-2">
+        {DESTACADOS.map((c) => (
+          <li key={c.nombre.es} className="border-b border-white/10 py-3">
+            <p className="font-semibold leading-snug">{c.nombre[lang]}</p>
+            <p className="text-sm text-gray-400">{c.donde} · {c.horas} h · {c.ano}</p>
+          </li>
+        ))}
+      </ul>
+      <button
+        type="button"
+        aria-expanded={abierto}
+        aria-controls="todos-los-cursos"
+        onClick={() => setAbierto((v) => !v)}
+        className="mt-6 inline-flex items-center gap-2 rounded-full border border-white/30 px-5 py-2.5 text-sm font-semibold transition-colors hover:border-white/70 print:hidden"
+      >
+        {abierto ? t.menos : t.todos(cursos.length)}
+        <ChevronDown size={17} className={`transition-transform ${abierto ? 'rotate-180' : ''}`} />
+      </button>
 
-            <a
-              href={CV_PDF}
-              download="Diego_Hernandez_Blanco_Hoja_de_Vida.pdf"
-              className="inline-flex items-center gap-2.5 px-6 py-3 brand-gradient rounded-full font-semibold text-sm text-white hover:scale-[1.03] transition-transform"
-            >
-              <Download size={18} />
-              {lang === 'es' ? 'Descargar hoja de vida (PDF)' : 'Download resume (PDF)'}
-            </a>
-          </div>
-
-          {/* QR al portafolio: util al imprimir el CV o mostrarlo en pantalla.
-              Se muestra siempre la URL en texto para que no sea un enlace opaco. */}
-          <a
-            href={SITE_URL}
-            className="shrink-0 md:ml-auto text-center group"
-            title={lang === 'es' ? 'Abrir el portafolio' : 'Open the portfolio'}
-          >
-            <div className="w-28 h-28 rounded-2xl bg-white p-2 ring-1 ring-gray-300 dark:ring-white/20 shadow-sm group-hover:ring-brand transition-all">
-              <img
-                src="/qr-sitio.svg"
-                alt={lang === 'es' ? 'Código QR del portafolio de Diego Hernández' : 'QR code to Diego Hernández portfolio'}
-                className="w-full h-full"
+      {abierto && (
+        <div id="todos-los-cursos" className="mt-6">
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <label className="relative flex-1">
+              <span className="sr-only">{t.buscar}</span>
+              <Search size={17} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500" />
+              <input
+                type="search"
+                value={busca}
+                onChange={(ev) => setBusca(ev.target.value)}
+                placeholder={t.buscar}
+                className="w-full rounded-xl border border-white/20 bg-white/5 py-2.5 pl-10 pr-4 text-base outline-none focus:border-brand focus:ring-2 focus:ring-brand/25"
               />
-            </div>
-            <p className="mt-2 text-[9px] font-bold uppercase tracking-widest text-gray-500">
-              {lang === 'es' ? 'Escanea el portafolio' : 'Scan the portfolio'}
-            </p>
-          </a>
-        </motion.div>
-
-        {/* Profile */}
-        <motion.div 
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
-          className="mb-16"
-        >
-          <h3 className="font-display text-4xl font-normal mb-6 flex items-center gap-3">
-            <User className="text-brand" />
-            {lang === 'es' ? 'PERFIL PROFESIONAL' : 'PROFESSIONAL PROFILE'}
-          </h3>
-          <p className="text-gray-600 dark:text-gray-300 leading-relaxed text-lg">
-            {lang === 'es'
-              ? `Ingeniero Metalúrgico y Especialista en Gestión de la Productividad y Mejoramiento Continuo, con sólida trayectoria en la transformación de procesos industriales y análisis de datos. Experto en la implementación de metodologías de mejora continua (Lean Manufacturing, Six Sigma, Kaizen) y desarrollo de software para la automatización de reportes y toma de decisiones. Poseo dominio avanzado de herramientas de Business Intelligence (Power BI, Tableau) y lenguajes de programación (Python, R, SQL). Cuento con experiencia liderando proyectos de estandarización operativa y auditorías de calidad (ISO 9001, 14001, 45001). Destaco por mi capacidad para generar impacto en los resultados del negocio a través de soluciones tecnológicas ágiles y gestión estratégica de la información.`
-              : `Metallurgical Engineer with a specialization in Productivity Management and Continuous Improvement, with a solid track record in transforming industrial processes and analyzing data. Expert in applying continuous improvement methods (Lean Manufacturing, Six Sigma, Kaizen) and in software development to automate reporting and decision-making. Advanced command of Business Intelligence tools (Power BI, Tableau) and programming languages (Python, R, SQL). Experience leading operational standardization projects and quality audits (ISO 9001, 14001, 45001). I stand out for creating business impact through agile technology solutions and strategic information management.`}
-          </p>
-        </motion.div>
-
-        {/* Experience */}
-        <motion.div 
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
-          className="mb-16"
-        >
-          <h3 className="font-display text-4xl font-normal mb-8 flex items-center gap-3">
-            <Briefcase className="text-brand" />
-            {lang === 'es' ? 'EXPERIENCIA LABORAL' : 'WORK EXPERIENCE'}
-          </h3>
-          
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {EXPERIENCE.map((exp) => (
-              <div key={exp.id} className="glass p-6 rounded-3xl border-l-4 border-l-brand flex flex-col">
-                <ExperiencePhotos exp={exp} lang={lang} />
-                <h4 className="font-display text-2xl font-normal leading-snug">{lang === 'es' ? exp.title : exp.en.title}</h4>
-                <div className="text-brand text-xs font-bold mb-4 mt-1">
-                  {exp.org} | {lang === 'es' ? exp.period : exp.en.period}
-                </div>
-                <ul className="list-disc list-outside pl-4 text-sm text-gray-600 dark:text-gray-400 space-y-2">
-                  {(lang === 'es' ? exp.bullets : exp.en.bullets).map((b, k) => <li key={k}>{b}</li>)}
-                </ul>
-              </div>
-            ))}
-          </div>
-        </motion.div>
-
-        {/* Education */}
-        <motion.div 
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.3 }}
-          className="mb-16"
-        >
-          <h3 className="font-display text-4xl font-normal mb-8 flex items-center gap-3">
-            <GraduationCap className="text-brand" />
-            {lang === 'es' ? 'FORMACIÓN ACADÉMICA' : 'EDUCATION'}
-          </h3>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {EDUCATION.map((e) => (
-              <div key={e.title} className="glass p-6 rounded-2xl flex flex-col">
-                <div className="flex items-start justify-between gap-3 mb-2">
-                  <h4 className="font-display text-xl font-normal leading-snug">{lang === 'es' ? e.title : e.en}</h4>
-                  {e.status && (
-                    <span className="shrink-0 text-[9px] font-black uppercase tracking-widest text-blue-700 dark:text-blue-300 bg-blue-500/10 border border-blue-500/30 px-2 py-1 rounded-full">
-                      {lang === 'es' ? e.status.es : e.status.en}
-                    </span>
-                  )}
-                </div>
-                <div className="flex items-center gap-2.5 mb-3">
-                  <InstituteLogo institute={e.logo} className="h-7 max-w-[80px]" />
-                  <p className="text-sm text-brand font-bold">
-                    {e.institute} · {e.years}
-                  </p>
-                </div>
-                <p className="text-sm text-gray-600 dark:text-gray-400 leading-relaxed mb-4">
-                  {lang === 'es' ? e.desc.es : e.desc.en}
-                </p>
-                <div className="flex flex-wrap gap-1.5 mt-auto">
-                  {(lang === 'es' ? e.highlights : e.highlightsEn).map((h) => (
-                    <span
-                      key={h}
-                      className="px-2.5 py-1 rounded-full bg-brand/8 dark:bg-brand/12 border border-brand/25 text-[10px] font-bold text-brand uppercase tracking-wide"
-                    >
-                      {h}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        </motion.div>
-
-        {/* Courses Table */}
-        <motion.div 
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.4 }}
-          className="mb-16"
-        >
-          <div className="flex flex-col md:flex-row md:items-center justify-between mb-8 gap-4">
-            <h3 className="font-display text-4xl font-normal flex items-center gap-3">
-              <BookOpen className="text-brand" />
-              {lang === 'es' ? 'CURSOS Y CERTIFICACIONES' : 'COURSES & CERTIFICATIONS'}
-              {loading && <Loader2 className="animate-spin text-gray-500" size={18} />}
-              {fromSheet && (
-                <span className="text-[9px] font-bold text-teal-500 uppercase tracking-widest bg-teal-500/10 px-2 py-1 rounded-full">
-                  {lang === 'es' ? 'En vivo · Google Sheets' : 'Live · Google Sheets'}
-                </span>
-              )}
-            </h3>
-            <div className="flex flex-wrap gap-3">
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" size={18} />
-                <input
-                  type="text"
-                  placeholder={lang === 'es' ? 'Buscar curso...' : 'Search course...'}
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className={`${selectClass} pl-10 pr-4 w-full md:w-56`}
-                />
-              </div>
-              <select value={topicFilter} onChange={(e) => setTopicFilter(e.target.value)} className={selectClass}>
-                <option value="">{lang === 'es' ? 'Todas las temáticas' : 'All topics'}</option>
-                {topics.map(t => <option key={t} value={t}>{t}</option>)}
-              </select>
-              <select value={instituteFilter} onChange={(e) => setInstituteFilter(e.target.value)} className={selectClass}>
-                <option value="">{lang === 'es' ? 'Todos los institutos' : 'All institutes'}</option>
-                {institutes.map(i => <option key={i} value={i}>{i}</option>)}
-              </select>
-              <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} className={selectClass}>
-                <option value="">{lang === 'es' ? 'Todos los tipos' : 'All types'}</option>
-                {types.map(t => <option key={t} value={t}>{t}</option>)}
-              </select>
-            </div>
-          </div>
-          <p className="text-xs text-gray-500 mb-4">
-            {lang === 'es'
-              ? `Mostrando ${filteredCourses.length} de ${courses.length} cursos`
-              : `Showing ${filteredCourses.length} of ${courses.length} courses`}
-          </p>
-
-          <div className="glass rounded-[32px] overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                {/* Esta tabla se escribio solo para modo oscuro (texto gris
-                    claro sobre fondo oscuro) y nunca se actualizo cuando el
-                    sitio paso a claro por defecto: el nombre del curso quedo
-                    en 1.24:1 de contraste sobre blanco, practicamente
-                    invisible. Cada color ahora tiene su version para cada
-                    tema. */}
-                <thead className="bg-gray-100 dark:bg-white/5 text-gray-500 dark:text-gray-400 font-bold uppercase text-[10px] tracking-wider">
-                  <tr>
-                    <th className="p-4">{lang === 'es' ? 'Temática' : 'Topic'}</th>
-                    <th className="p-4">{lang === 'es' ? 'Curso' : 'Course'}</th>
-                    <th className="p-4">{lang === 'es' ? 'Instituto' : 'Institute'}</th>
-                    <th className="p-4">{lang === 'es' ? 'Tipo' : 'Type'}</th>
-                    <th className="p-4">{lang === 'es' ? 'Horas' : 'Hours'}</th>
-                    <th className="p-4">{lang === 'es' ? 'Fecha' : 'Date'}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-200 dark:divide-white/5">
-                  {filteredCourses.map((course) => (
-                    <tr key={course.id} className="hover:bg-gray-100 dark:hover:bg-white/5 transition-colors">
-                      <td className="p-4">
-                        <span className="px-2 py-1 rounded bg-brand/20 text-brand text-[10px] font-bold uppercase">
-                          {course.topic}
-                        </span>
-                      </td>
-                      <td className="p-4 font-medium text-gray-900 dark:text-gray-200">{course.name}</td>
-                      <td className="p-4"><InstituteLogo institute={course.institute} /></td>
-                      <td className="p-4 text-gray-600 dark:text-gray-400">{course.type}</td>
-                      <td className="p-4 text-gray-600 dark:text-gray-400">{course.hours !== 'NA' ? `${course.hours}h` : '-'}</td>
-                      <td className="p-4 text-gray-600 dark:text-gray-400">{course.month}/{course.year}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {filteredCourses.length === 0 && (
-                <div className="p-8 text-center text-gray-500 italic">
-                  {lang === 'es' ? 'No se encontraron cursos.' : 'No courses found.'}
-                </div>
-              )}
-            </div>
-          </div>
-        </motion.div>
-
-        {/* Idiomas */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
-          className="mb-16"
-        >
-          <h3 className="font-display text-4xl font-normal mb-8 flex items-center gap-3">
-            <Languages className="text-brand" />
-            {lang === 'es' ? 'IDIOMAS' : 'LANGUAGES'}
-          </h3>
-
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="glass p-6 rounded-3xl flex flex-col justify-center">
-              <p className="text-lg font-black mb-1">{LANGUAGES.nativo[lang]}</p>
-              <p className="text-sm text-gray-600 dark:text-gray-400">
-                {lang === 'es' ? 'Lengua materna' : 'Mother tongue'}
-              </p>
-            </div>
-
-            {/* Certificacion de ingles */}
-            <div className="glass p-6 rounded-3xl lg:col-span-2 border-l-4 border-l-brand">
-              <div className="flex items-start justify-between gap-4 mb-3">
-                <div>
-                  <p className="text-lg font-black">
-                    {LANGUAGES.cert.idioma[lang]}
-                    <span className="ml-2 text-brand">{LANGUAGES.cert.nivel}</span>
-                  </p>
-                  <p className="text-xs text-gray-500">{LANGUAGES.cert.marco[lang]}</p>
-                </div>
-                <span className="shrink-0 text-[9px] font-black uppercase tracking-widest text-brand bg-brand/10 border border-brand/30 px-2.5 py-1 rounded-full">
-                  {lang === 'es' ? 'Certificado' : 'Certified'}
-                </span>
-              </div>
-
-              <p className="text-sm font-bold text-gray-700 dark:text-gray-300">{LANGUAGES.cert.emisor}</p>
-              <p className="text-xs text-gray-600 dark:text-gray-400 mb-1">{LANGUAGES.cert.tipo[lang]}</p>
-              <p className="text-xs text-gray-500 mb-4">{LANGUAGES.cert.fecha[lang]}</p>
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4">
-                {LANGUAGES.cert.puntajes.map((p) => (
-                  <div key={p.en} className="bg-gray-100 dark:bg-white/5 rounded-xl p-2.5 text-center">
-                    <div className="text-xl font-black text-brand">{p.v}</div>
-                    <div className="text-[9px] font-bold uppercase tracking-wide text-gray-500 leading-tight">
-                      {p[lang]}
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <a
-                href={LANGUAGES.cert.verificar}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1.5 text-[11px] font-bold text-brand hover:underline"
+            </label>
+            <label>
+              <span className="sr-only">{t.todas}</span>
+              <select
+                value={tema}
+                onChange={(ev) => setTema(ev.target.value)}
+                className="w-full rounded-xl border border-white/20 bg-slate-900 px-4 py-3 text-base outline-none focus:border-brand focus:ring-2 focus:ring-brand/25 sm:w-auto"
               >
-                {lang === 'es' ? 'Verificar constancia en el IPN' : 'Verify certificate at IPN'}
-                <ChevronRight size={13} />
+                <option value="">{t.todas}</option>
+                {temas.map((x) => <option key={x} value={x}>{x}</option>)}
+              </select>
+            </label>
+          </div>
+          {/* en celular cada fila se parte en dos renglones; los nombres están como los dan las instituciones */}
+          <table className="mt-4 w-full text-left text-[15px]" lang="es">
+            <thead className="max-sm:sr-only">
+              <tr className="text-sm text-gray-400">
+                <th className="py-2 pr-4 font-medium">{t.curso}</th>
+                <th className="py-2 pr-4 font-medium">{t.institucion}</th>
+                <th className="py-2 pr-4 text-right font-medium">{t.horas}</th>
+                <th className="py-2 text-right font-medium">{t.fecha}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {lista.map((c) => (
+                <tr key={c.id} className="border-t border-white/10 max-sm:flex max-sm:flex-wrap max-sm:gap-x-3 max-sm:py-2.5">
+                  <td className="py-2.5 pr-4 font-medium leading-snug max-sm:w-full max-sm:p-0">{c.name}</td>
+                  <td className="py-2.5 pr-4 text-gray-400 max-sm:p-0 max-sm:text-sm">{c.institute}</td>
+                  <td className="py-2.5 pr-4 text-right tabular-nums text-gray-400 max-sm:p-0 max-sm:text-sm">{/^\d/.test(c.hours) ? `${c.hours} h` : ''}</td>
+                  <td className="py-2.5 text-right tabular-nums text-gray-400 max-sm:p-0 max-sm:text-sm">{c.month}/{c.year}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {!lista.length && <p className="py-6 text-gray-400">{t.nada}</p>}
+        </div>
+      )}
+    </>
+  );
+}
+
+const Resume: Vista = ({ lang }) => {
+  const t = T[lang];
+  const raiz = useRef<HTMLDivElement>(null);
+  useRevelar(raiz);
+
+  return (
+    <div ref={raiz}>
+      <div className="mx-auto max-w-7xl px-5 sm:px-8">
+        <header className="grid gap-x-14 gap-y-8 pb-14 pt-10 sm:grid-cols-[1fr_auto] sm:items-end sm:pt-14">
+          <div>
+            <h1 className="font-display text-[clamp(2.7rem,6.6vw,5.2rem)] leading-[0.95] tracking-[-0.015em] text-balance">Diego Alejandro Hernández Blanco</h1>
+            <p className="mt-4 text-xl font-medium text-brand">{t.oficio}</p>
+            <p className="mt-1.5 flex items-center gap-1.5 text-gray-400"><MapPin size={17} />{t.lugar}</p>
+            <p className="mt-3 hidden print:block">
+              {CORREO} · {LINEAS.mx.texto} ({LINEAS.mx.pais[lang]}) · {LINEAS.co.texto} ({LINEAS.co.pais[lang]})
+              <br />
+              {LINKEDIN.replace('https://www.', '')}
+            </p>
+            <div data-contacto className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-3 print:hidden">
+              <a
+                href={CV_PDF}
+                download="Diego_Hernandez_Blanco_Hoja_de_Vida.pdf"
+                className="inline-flex items-center gap-2.5 rounded-full bg-white px-6 py-3 text-sm font-semibold text-gray-900 transition-[translate,opacity] hover:-translate-y-0.5"
+              >
+                <Download size={18} />
+                {t.bajar}
               </a>
+              <BotonWhatsapp mensaje={MENSAJES.curriculum[lang]} className="py-3!">{t.escribir}</BotonWhatsapp>
+              <a href={enlaceCorreo(lang === 'es' ? 'Sobre tu hoja de vida' : 'About your resume')} className="inline-flex items-center gap-2 font-semibold underline-offset-4 hover:text-brand hover:underline"><Mail size={18} />{CORREO}</a>
+              <a href={LINKEDIN} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 font-semibold underline-offset-4 hover:text-brand hover:underline"><Linkedin size={18} />LinkedIn</a>
             </div>
           </div>
-        </motion.div>
+          <img
+            src="/profile.webp"
+            alt={lang === 'es' ? 'Retrato de Diego Hernández' : 'Portrait of Diego Hernández'}
+            width={700}
+            height={673}
+            className="aspect-[4/5] w-36 rounded-2xl object-cover object-[42%_30%] shadow-[0_30px_60px_-28px_rgba(0,0,0,0.6)] max-sm:order-first sm:w-52 lg:w-60"
+          />
+        </header>
 
-        {/* Referencias laborales */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
-          className="mb-16"
-        >
-          <h3 className="font-display text-4xl font-normal mb-8 flex items-center gap-3">
-            <User className="text-brand" />
-            {lang === 'es' ? 'REFERENCIAS LABORALES' : 'PROFESSIONAL REFERENCES'}
-          </h3>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {REFERENCES.map((r) => (
-              <div key={r.nombre} className="glass p-5 rounded-2xl flex flex-col">
-                <p className="font-bold mb-1">{r.nombre}</p>
-                <p className="text-sm text-brand font-bold leading-snug">{r.cargo[lang]}</p>
-                {r.org !== '—' && (
-                  <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">{r.org}</p>
-                )}
-
-                <div className="mt-4 pt-3 border-t border-gray-200 dark:border-white/10 space-y-2">
-                  <div className="flex items-center gap-2">
-                    <a
-                      href={`tel:${r.tel.replace(/\s/g, '')}`}
-                      className="flex items-center gap-1.5 text-sm font-bold text-gray-700 dark:text-gray-300 hover:text-brand transition-colors"
-                    >
-                      <Phone size={14} className="text-brand shrink-0" />
-                      {r.tel}
-                    </a>
-                    <a
-                      href={`https://wa.me/${r.tel.replace(/[^0-9]/g, '')}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      aria-label={`WhatsApp de ${r.nombre}`}
-                      title="WhatsApp"
-                      className="ml-auto w-7 h-7 shrink-0 rounded-lg bg-[#25D366]/15 hover:bg-[#25D366] text-[#25D366] hover:text-white flex items-center justify-center transition-colors"
-                    >
-                      <MessageCircle size={14} />
-                    </a>
-                  </div>
-
-                  {r.email && (
-                    <a
-                      href={`mailto:${r.email}`}
-                      className="flex items-center gap-1.5 text-xs text-gray-600 dark:text-gray-400 hover:text-brand transition-colors break-all"
-                    >
-                      <Mail size={13} className="text-brand shrink-0" />
-                      {r.email}
-                    </a>
-                  )}
-
-                  {r.linkedin && (
-                    <a
-                      href={r.linkedin}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0A66C2] dark:text-[#4DA3E8] hover:underline"
-                    >
-                      <Linkedin size={13} className="shrink-0" />
-                      {lang === 'es' ? 'Ver perfil de LinkedIn' : 'View LinkedIn profile'}
-                    </a>
-                  )}
-                </div>
+        <Bloque titulo={t.perfil}>
+          <div className="max-w-3xl space-y-4 text-lg leading-relaxed text-gray-200">
+            {t.parrafos.map((p) => <p key={p}>{p}</p>)}
+          </div>
+          <dl className="mt-7 max-w-3xl">
+            {t.datos.map(([que, cuales]) => (
+              <div key={que} className="grid gap-x-6 border-t border-white/10 py-2.5 sm:grid-cols-[8rem_1fr]">
+                <dt className="font-semibold">{que}</dt>
+                <dd className="text-gray-300">{cuales}</dd>
               </div>
             ))}
-          </div>
-        </motion.div>
+          </dl>
+        </Bloque>
 
+        <Bloque titulo={t.experiencia}>
+          <ol className="space-y-12">
+            {EXPERIENCIA.map((e) => (
+              <li key={e.id} data-revela className="grid gap-x-8 gap-y-1 md:grid-cols-[9.5rem_1fr]">
+                <p className="text-[15px] text-gray-400 md:pt-1">{e.cuando[lang]}</p>
+                <div className="min-w-0 max-w-3xl">
+                  <h3 className="text-xl font-semibold leading-snug">{e.cargo[lang]}</h3>
+                  <p className="font-medium text-brand">{e.donde}</p>
+                  <ul className="mt-3 list-disc space-y-1.5 pl-4 leading-relaxed text-gray-300 marker:text-gray-400">
+                    {e.hechos[lang].map((h) => <li key={h}>{h}</li>)}
+                  </ul>
+                  {e.fotos && <Capturas fotos={Array.from({ length: e.fotos }, (_, i) => `/experiencia/${e.id}/${i + 1}.webp`)} titulo={t.planta} lang={lang} soloTira />}
+                  {e.proyecto && (
+                    <Enlace a={e.proyecto} className="group mt-4 inline-flex items-center gap-1.5 text-[15px] font-semibold text-brand underline-offset-4 hover:underline print:hidden">
+                      {t.proyecto}
+                      <ArrowRight size={16} className="transition-transform group-hover:translate-x-0.5" />
+                    </Enlace>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ol>
+        </Bloque>
+
+        <Bloque titulo={t.formacion}>
+          <ol className="space-y-9">
+            {FORMACION.map((f) => (
+              <li key={f.titulo.es} data-revela className="grid gap-x-8 gap-y-1 md:grid-cols-[9.5rem_1fr]">
+                <p className="text-[15px] text-gray-400 md:pt-1">
+                  {f.cuando}
+                  {f.estado && <span className="font-medium text-brand md:block"><span className="md:hidden"> · </span>{f.estado[lang]}</span>}
+                </p>
+                <div className="flex min-w-0 max-w-3xl items-start justify-between gap-6">
+                  <div>
+                    <h3 className="text-xl font-semibold leading-snug text-balance">{f.titulo[lang]}</h3>
+                    <p className="font-medium text-brand">{f.donde}</p>
+                    <p className="mt-1.5 leading-relaxed text-gray-300">{f.temas[lang]}</p>
+                  </div>
+                  <span className="mt-1 grid h-14 w-16 shrink-0 place-items-center rounded-lg bg-white p-1.5 ring-1 ring-black/10 max-sm:hidden">
+                    <img src={`/logos/${f.logo}.png`} alt="" loading="lazy" className="max-h-full max-w-full object-contain" />
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </Bloque>
+
+        <Bloque titulo={t.cursos}><Cursos lang={lang} /></Bloque>
+
+        <Bloque titulo={t.idiomas}>
+          <p className="text-xl font-semibold">{t.materna}</p>
+          <p className="mt-6 text-xl font-semibold">{t.ingles}</p>
+          <p className="mt-1 text-gray-300">{t.inglesTexto}</p>
+          <dl className="mt-3 grid max-w-3xl grid-cols-2 gap-x-8 sm:grid-cols-4">
+            {INGLES.map((p) => (
+              <div key={p.que.es} className="border-t border-white/15 py-2">
+                <dt className="text-sm text-gray-400">{p.que[lang]}</dt>
+                <dd className="font-display text-4xl leading-none">{p.v}</dd>
+              </div>
+            ))}
+          </dl>
+          <a href={VERIFICAR} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex min-h-7 items-center gap-1 text-[15px] font-semibold text-brand underline-offset-4 hover:underline">
+            {t.verificar}<ArrowUpRight size={16} />
+          </a>
+        </Bloque>
+
+        <Bloque titulo={t.referencias}>
+          <ul className="grid max-w-4xl gap-x-10 sm:grid-cols-2">
+            {REFERENCIAS.map((r) => (
+              <li key={r.nombre} className="flex items-start justify-between gap-4 border-b border-white/10 py-3">
+                <p>
+                  <span className="block font-semibold">{r.nombre}</span>
+                  <span className="block text-[15px] leading-snug text-gray-400">{r.cargo[lang]}{r.donde && `, ${r.donde}`}</span>
+                </p>
+                {r.linkedin && (
+                  <a href={r.linkedin} target="_blank" rel="noopener noreferrer" aria-label={`${t.perfilDe} ${r.nombre}`} className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-gray-400 transition-colors hover:bg-white/10 hover:text-brand">
+                    <Linkedin size={19} />
+                  </a>
+                )}
+              </li>
+            ))}
+          </ul>
+          <div className="mt-6 flex max-w-4xl flex-wrap items-center justify-between gap-6">
+            <p className="text-gray-400">{t.referenciasTexto}</p>
+            {/* para mostrarla en una pantalla o impresa; en el mismo celular no sirve */}
+            <div className="flex items-center gap-3 max-sm:hidden">
+              <p className="max-w-36 text-right text-sm leading-snug text-gray-400">{t.codigo}</p>
+              <img src="/qr-sitio.svg" alt={t.codigoAlt} width={96} height={96} loading="lazy" className="h-24 w-24 rounded-xl bg-white p-1.5 ring-1 ring-black/15" />
+            </div>
+          </div>
+        </Bloque>
       </div>
+
+      <Cierre lang={lang} titulo={t.cierre} texto={t.cierreTexto} mensaje={MENSAJES.curriculum[lang]} boton={t.cierreBoton} />
     </div>
   );
 };
+export default Resume;

@@ -1,6 +1,5 @@
 // Logo de Didakus como componentes SVG. Los colores salen de las variables
-// --dk-* de index.css, que cambian con el tema: en oscuro el azul sube de tono
-// para no perderse sobre el fondo casi negro.
+// --dk-* de index.css.
 import { useId } from 'react';
 import { LK_A, LK_CAJA, LK_DID, LK_KUS, LK_MONO, MONO_CAJA, MONO_D } from './marca/trazos';
 

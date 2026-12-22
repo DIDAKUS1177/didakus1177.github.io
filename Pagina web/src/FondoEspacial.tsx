@@ -4,7 +4,8 @@
 // (o sin WebGL) se ven sus versiones de trazo fino.
 // La nave (Nave) también va al fondo, detrás del texto, en 3D, y se toca por cercanía:
 // como el contenido la tapa, el clic se detecta en la ventana y se compara con su posición.
-// Un clic en cualquier otro lado la hace disparar hacia ahí (ver Combate.ts).
+// Un clic en cualquier otro lado la hace disparar hacia ahí. Al tocarla se pilotea y
+// empiezan a pasar asteroides (ver Combate.ts); si no, el cielo queda tranquilo.
 import { useEffect, useRef, useState } from 'react';
 import { motion, useScroll, useSpring, useTransform } from 'motion/react';
 import { NaveTrazo } from './Ilustraciones';
@@ -12,6 +13,7 @@ import { crearCombate, type Combate, type TipoBlanco } from './Combate';
 import Planeta3D from './espacio3d/Planeta3D';
 import type { Piloto } from './espacio3d/estudio';
 import { enFila, mostrada } from './espacio3d/fila';
+import { puntoRonda, rondaActual } from './espacio3d/patrulla';
 
 // Ruta de la nave en un lienzo de 1000 x 1000 que se estira a la pantalla.
 const RUTA = 'M50,400 C230,300 470,340 650,240 S970,330 900,520 S400,540 240,700 S520,930 910,880';
@@ -64,8 +66,13 @@ const ESTRELLAS: [number, number, number, number][] = [
   [24, 86, 1.2, 1.2], [41, 92, 1.5, 0.1], [58, 96, 1, 2.6], [74, 90, 1.3, 1.5], [90, 94, 1.1, 0.5],
 ];
 
+/** Si ese elemento tiene texto a la vista o es parte de un gráfico. La barra no cuenta: tiene su propio fondo. */
+const conTexto = (el: Element | null) => !!el && !el.closest('nav')
+  && (!!el.closest('.recharts-wrapper') || [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && !!n.nodeValue?.trim()));
+
 // --- La nave ------------------------------------------------------------------
-// Dos modos. En "ruta" avanza por la ruta punteada según el scroll. Si haces clic cerca de ella
+// Dos modos. En "ruta" avanza por la ruta punteada según el scroll, y en la portada le da
+// vueltas a la figura (ver espacio3d/patrulla.ts). Si haces clic cerca de ella
 // da una pirueta con chispas y pasa a "libre": te sigue el cursor (a distancia,
 // para no taparlo) hasta que la sueltes con el botón o con Esc, o hasta que dejes
 // el mouse quieto unos segundos; entonces vuelve sola a su ruta.
@@ -96,8 +103,9 @@ function Nave() {
   const est = useRef({
     modo: 'ruta' as Modo, x: 0, y: 0, ang: 0, tx: 0, ty: 0, mov: 0, raf: 0,
     apunta: null as { ang: number; hasta: number } | null, regresa: false, ultimoDisparo: 0, disparado: false,
-    acrobacia: 0, tresD: false,
+    acrobacia: 0, tresD: false, escala: 1, vuelta: -2.4, antes: 0, miro: 0, mirara: 0,
   });
+  const capa = useRef<HTMLDivElement>(null);
   const [libre, setLibre] = useState(false);
   const [girando, setGirando] = useState(false);
   const [encima, setEncima] = useState(false);
@@ -134,9 +142,33 @@ function Nave() {
     };
   };
 
+  /** Dónde le toca ir ahora: en la ronda de la portada o en su ruta. */
+  const puesto = () => {
+    const r = rondaActual();
+    return r ? puntoRonda(r, est.current.vuelta) : { ...puntoRuta(progreso.get()), escala: 1 };
+  };
+
+  // Sobre un texto se atenúa, igual que la luna, para que se pueda leer
+  const mirar = () => {
+    const e = est.current;
+    const ahora = performance.now();
+    if (!capa.current) return;
+    if (ahora - e.miro < 170) {
+      // y una última vez cuando se detiene
+      if (!e.mirara) e.mirara = window.setTimeout(() => { e.mirara = 0; mirar(); }, 200);
+      return;
+    }
+    e.miro = ahora;
+    const [dx, dy] = window.innerWidth < 640 ? [30, 18] : [52, 30];
+    // piloteada o en la ronda de la portada siempre se ve completa
+    const suelta = e.modo === 'libre' || rondaActual() !== null;
+    capa.current.toggleAttribute('data-tapado', !suelta && [-1, -0.33, 0.33, 1].some((i) => [-1, 0, 1].some((j) => conTexto(document.elementFromPoint(e.x + dx * i, e.y + dy * j)))));
+  };
+
   const pintar = () => {
     const e = est.current;
-    if (posEl.current) posEl.current.style.transform = `translate(${e.x}px, ${e.y}px)`;
+    mirar();
+    if (posEl.current) posEl.current.style.transform = `translate(${e.x}px, ${e.y}px) scale(${e.escala.toFixed(3)})`;
     if (rotEl.current) rotEl.current.style.transform = `rotate(${e.ang}deg)`;
     if (topEl.current) topEl.current.style.transform = `translate(${e.x}px, ${e.y}px)`;
     piloto.current?.mover();
@@ -146,17 +178,24 @@ function Nave() {
 
   const bucle = () => {
     const e = est.current;
+    const ahora = performance.now();
+    const dt = e.antes ? Math.min(0.05, (ahora - e.antes) / 1000) : 0.016;
+    e.antes = ahora;
+    const ronda = rondaActual() !== null;
     if (quieta()) {
-      // en pausa no vuela: queda en su ruta
-      const r = puntoRuta(progreso.get());
-      Object.assign(e, r);
+      // en pausa no vuela: queda en su sitio
+      Object.assign(e, puesto());
       e.modo = 'ruta';
       e.apunta = null;
       e.regresa = false;
       setLibre(false);
+      combate.current?.jugar(false);
+      e.antes = 0;
       pintar();
       return;
     }
+    if (ronda) e.vuelta += dt * 0.42;
+    if (e.modo !== 'ruta') e.escala += (1 - e.escala) * 0.08;
     if (e.modo === 'libre') {
       // Se coloca a 90 px del cursor, del lado por el que llegó, y lo mira
       const dx = e.x - e.tx;
@@ -170,12 +209,21 @@ function Nave() {
       e.ang += giroCorto(e.ang, mira) * 0.1;
       if (performance.now() - e.mov > 9000) volver();
     } else if (e.modo === 'vuelta') {
-      const r = puntoRuta(progreso.get());
+      const r = puesto();
+      const falta = Math.hypot(r.x - e.x, r.y - e.y);
       e.x += (r.x - e.x) * 0.08;
       e.y += (r.y - e.y) * 0.08;
-      e.ang += giroCorto(e.ang, r.ang) * 0.1;
-      if (Math.hypot(r.x - e.x, r.y - e.y) < 6) e.modo = 'ruta';
+      e.escala += (r.escala - e.escala) * 0.08;
+      // de lejos mira hacia donde va; al llegar toma el rumbo que sigue
+      e.ang += giroCorto(e.ang, falta > 90 ? grados(Math.atan2(r.y - e.y, r.x - e.x)) : r.ang) * 0.12;
+      // en la ronda el sitio se va moviendo: basta con alcanzarlo
+      if (falta < (ronda ? 14 : 6)) e.modo = 'ruta';
     } else {
+      if (ronda) {
+        const r = puesto();
+        e.x = r.x; e.y = r.y; e.escala = r.escala;
+        if (!e.apunta && !e.regresa) e.ang += giroCorto(e.ang, r.ang) * 0.2;
+      }
       // En su ruta: gira hacia donde dispara y, al terminar, retoma el rumbo de la ruta
       if (e.apunta) {
         if (performance.now() < e.apunta.hasta) {
@@ -186,14 +234,15 @@ function Nave() {
         }
       }
       if (!e.apunta && e.regresa) {
-        const r = puntoRuta(progreso.get());
+        const r = puesto();
         const d = giroCorto(e.ang, r.ang);
         e.ang += d * 0.16;
         if (Math.abs(d) < 0.6) { e.ang = r.ang; e.regresa = false; }
       }
     }
     pintar();
-    if (e.modo !== 'ruta' || e.apunta || e.regresa) e.raf = requestAnimationFrame(bucle);
+    if (e.modo !== 'ruta' || e.apunta || e.regresa || ronda) e.raf = requestAnimationFrame(bucle);
+    else e.antes = 0;
   };
 
   const volver = () => {
@@ -201,6 +250,7 @@ function Nave() {
     if (e.modo === 'ruta') return;
     e.modo = 'vuelta';
     setLibre(false);
+    combate.current?.jugar(false);
     detener();
     e.raf = requestAnimationFrame(bucle);
   };
@@ -209,19 +259,42 @@ function Nave() {
   useEffect(() => {
     const colocar = (v: number) => {
       const e = est.current;
-      if (e.modo !== 'ruta') return;
+      if (e.modo !== 'ruta' || rondaActual()) return;
       const r = puntoRuta(v);
-      e.x = r.x; e.y = r.y;
+      e.x = r.x; e.y = r.y; e.escala = 1;
       if (!e.apunta && !e.regresa) e.ang = r.ang; // si esta apuntando, el giro lo lleva el bucle
       pintar();
     };
     colocar(progreso.get());
     const quitar = progreso.on('change', colocar);
-    const alRedimensionar = () => colocar(progreso.get());
+    const alRedimensionar = () => {
+      if (rondaActual() && quieta()) bucle();
+      else colocar(progreso.get());
+    };
+    // Al entrar a la portada empieza la ronda; al salir vuelve a su ruta
+    let enRonda = false;
+    const alRondar = () => {
+      const e = est.current;
+      const hay = rondaActual() !== null;
+      if (hay === enRonda) return;
+      const recien = e.antes === 0 && !enRonda && !e.mov;
+      enRonda = hay;
+      detener();
+      if (e.modo === 'ruta' && !recien && !quieta()) e.modo = 'vuelta';
+      if (recien) Object.assign(e, puesto());
+      e.raf = requestAnimationFrame(bucle);
+    };
+    alRondar();
+    window.addEventListener('ronda', alRondar);
+    window.addEventListener('scroll', alRondar, { passive: true });
     window.addEventListener('resize', alRedimensionar);
     return () => {
       quitar();
+      window.removeEventListener('ronda', alRondar);
+      window.removeEventListener('scroll', alRondar);
       window.removeEventListener('resize', alRedimensionar);
+      window.clearTimeout(est.current.mirara);
+      est.current.mirara = 0;
       detener();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -411,6 +484,7 @@ function Nave() {
       e.mov = performance.now();
       if (!e.tx && !e.ty) { e.tx = e.x + 120; e.ty = e.y + 80; }
       setLibre(true);
+      combate.current?.jugar(true);
       detener();
       e.raf = requestAnimationFrame(bucle);
     } else {
@@ -442,7 +516,7 @@ function Nave() {
     <>
       {/* Capa de fondo: la nave va detras del contenido y no tapa el texto. Queda un
           poco por delante del resto del fondo y de la franja oscura de Proyectos */}
-      <div aria-hidden="true" className="fixed inset-0 -z-[8] pointer-events-none print:hidden text-brand">
+      <div ref={capa} aria-hidden="true" className="fondo-espacial fixed inset-0 -z-[8] pointer-events-none print:hidden text-brand transition-opacity duration-300 data-tapado:opacity-30">
         <div ref={posEl} className="absolute left-0 top-0 will-change-transform">
           <div className="-translate-x-1/2 -translate-y-1/2 relative w-[96px] h-[64px] flex items-center justify-center">
             {!nave3d && (
@@ -470,7 +544,7 @@ function Nave() {
 
       {/* Capa superior, sin clics: lo que cruza y los disparos (encima del contenido,
           debajo de la barra), la pista, las chispas y el boton para soltarla */}
-      <div className="fixed inset-0 z-50 pointer-events-none print:hidden text-brand">
+      <div className="fondo-espacial fixed inset-0 z-50 pointer-events-none print:hidden text-brand">
         <canvas ref={lienzo3d} aria-hidden="true" className="absolute inset-0 w-full h-full" />
         <canvas ref={lienzo} aria-hidden="true" className="absolute inset-0 w-full h-full" />
         <div ref={topEl} className="absolute left-0 top-0 will-change-transform">
@@ -478,7 +552,7 @@ function Nave() {
             <span key={c.id} className="chispa" style={{ ['--dx' as string]: `${c.dx}px`, ['--dy' as string]: `${c.dy}px` }} />
           ))}
           {encima && (
-            <span className="absolute left-0 top-0 -translate-x-1/2 -translate-y-[58px] whitespace-nowrap rounded-full bg-gray-900 text-white dark:bg-white dark:text-gray-900 text-[11px] font-semibold px-3 py-1 shadow-lg">
+            <span className="absolute left-0 top-0 -translate-x-1/2 -translate-y-[58px] whitespace-nowrap rounded-full bg-white text-gray-900 text-[11px] font-semibold px-3 py-1 shadow-lg">
               {texto.pista}
             </span>
           )}
@@ -487,7 +561,7 @@ function Nave() {
         {aviso && (
           <div
             aria-hidden="true"
-            className={`fixed left-5 ${libre ? 'bottom-[4.5rem]' : 'bottom-5'} max-w-[calc(100vw-6.5rem)] rounded-full bg-gray-900 text-white dark:bg-white dark:text-gray-900 text-[13px] sm:text-sm font-semibold leading-tight px-4 py-2 shadow-lg`}
+            className={`fixed left-5 ${libre ? 'bottom-[4.5rem]' : 'bottom-5'} max-w-[calc(100vw-6.5rem)] rounded-full bg-white text-gray-900 text-[13px] sm:text-sm font-semibold leading-tight px-4 py-2 shadow-lg`}
           >
             {texto.avisos[aviso]}
           </div>
@@ -497,7 +571,7 @@ function Nave() {
           <button
             type="button"
             onClick={volver}
-            className="pointer-events-auto fixed bottom-5 left-5 rounded-full bg-gray-900 text-white dark:bg-white dark:text-gray-900 text-sm font-semibold px-4 py-2 shadow-lg hover:opacity-85 transition-opacity"
+            className="pointer-events-auto fixed bottom-5 left-5 rounded-full bg-white text-gray-900 text-sm font-semibold px-4 py-2 shadow-lg hover:opacity-85 transition-opacity"
           >
             {texto.soltar} · Esc
           </button>
@@ -515,8 +589,6 @@ function useAtenuar() {
   useEffect(() => {
     let reloj = 0;
     let final = 0;
-    // la barra no cuenta: tiene su propio fondo
-    const conTexto = (el: Element | null) => !!el && !el.closest('nav') && [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && !!n.nodeValue?.trim());
     // una cuadrícula de puntos, con los bordes incluidos
     const tapado = (r: DOMRect) => {
       const filas = Math.ceil(r.height / 14);
@@ -530,7 +602,8 @@ function useAtenuar() {
     };
     const mirar = () => {
       reloj = 0;
-      if (ref.current) ref.current.toggleAttribute('data-tapado', tapado(ref.current.getBoundingClientRect()));
+      const r = ref.current?.getBoundingClientRect();
+      if (r?.width) ref.current!.toggleAttribute('data-tapado', tapado(r));
     };
     const pedir = () => {
       if (!reloj) reloj = window.setTimeout(mirar, 110);
@@ -555,7 +628,8 @@ function useAtenuar() {
   return ref;
 }
 
-export function FondoEspacial({ nave }: { nave: boolean }) {
+/** `calma`: solo las estrellas, para las páginas de lectura. */
+export function FondoEspacial({ nave, calma }: { nave: boolean; calma?: boolean }) {
   const { scrollYProgress } = useScroll();
   const yLuna = useTransform(scrollYProgress, [0, 1], ['0vh', '-45vh']);
   const yPlaneta = useTransform(scrollYProgress, [0, 1], ['0vh', '-25vh']);
@@ -564,10 +638,10 @@ export function FondoEspacial({ nave }: { nave: boolean }) {
 
   return (
     <>
-      <div aria-hidden="true" className="fixed inset-0 -z-10 overflow-hidden pointer-events-none print:hidden text-gray-900 dark:text-white">
+      <div aria-hidden="true" className="fondo-espacial fixed inset-0 -z-10 overflow-hidden pointer-events-none print:hidden text-white">
         {/* Ruta punteada de la nave */}
         {nave && (
-          <svg viewBox="0 0 1000 1000" preserveAspectRatio="none" className="absolute inset-0 w-full h-full">
+          <svg viewBox="0 0 1000 1000" preserveAspectRatio="none" className="fondo-suelto absolute inset-0 w-full h-full">
             <path
               d={RUTA}
               fill="none"
@@ -589,7 +663,7 @@ export function FondoEspacial({ nave }: { nave: boolean }) {
         </svg>
 
         {/* Luna */}
-        <motion.div ref={luna} style={{ y: yLuna }} className="absolute right-[5vw] top-[16vh] w-[96px] sm:w-[150px] opacity-50 sm:opacity-70 data-tapado:opacity-[0.12] dark:data-tapado:opacity-[0.22] transition-opacity duration-500">
+        <motion.div ref={luna} style={{ y: yLuna }} hidden={calma} className="fondo-suelto absolute right-[5vw] top-[16vh] w-[96px] sm:w-[150px] opacity-50 sm:opacity-70 data-tapado:opacity-[0.22] transition-opacity duration-500">
           <Planeta3D cuerpo="luna" className="w-full aspect-square">
             <svg viewBox="0 0 160 160" className="absolute inset-0 w-full h-full" fill="none" stroke="currentColor" strokeWidth="1.3">
               <circle cx="80" cy="80" r="62" fill="currentColor" fillOpacity="0.045" strokeOpacity="0.4" />
@@ -603,7 +677,7 @@ export function FondoEspacial({ nave }: { nave: boolean }) {
         </motion.div>
 
         {/* Planeta con anillo */}
-        <motion.div ref={planeta} style={{ y: yPlaneta }} className="absolute left-[3vw] top-[62vh] w-[120px] sm:w-[220px] opacity-40 sm:opacity-60 data-tapado:opacity-[0.12] dark:data-tapado:opacity-20 transition-opacity duration-500">
+        <motion.div ref={planeta} style={{ y: yPlaneta }} hidden={calma} className="fondo-suelto absolute left-[3vw] top-[62vh] w-[120px] sm:w-[220px] opacity-40 sm:opacity-60 data-tapado:opacity-20 transition-opacity duration-500">
           <Planeta3D cuerpo="saturno" className="w-full aspect-[2/1]">
             <svg viewBox="0 0 200 140" className="absolute inset-0 w-full h-full" fill="none" stroke="currentColor" strokeWidth="1.3">
               <circle cx="100" cy="70" r="38" fill="currentColor" fillOpacity="0.045" strokeOpacity="0.4" />
@@ -618,7 +692,7 @@ export function FondoEspacial({ nave }: { nave: boolean }) {
         {nave && <span className="cometa" style={{ top: '48%', animationDelay: '9s', animationDuration: '13s' }} />}
       </div>
 
-      {nave && <Nave />}
+      {nave && typeof document !== 'undefined' && <Nave />}
     </>
   );
 }

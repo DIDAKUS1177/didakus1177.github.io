@@ -148,3 +148,57 @@ export function vigilarVista(el: Element, avisar: (visto: boolean) => void, opci
   ojo.observe(el);
   return () => ojo.disconnect();
 }
+
+/**
+ * Lo que mueve la cámara sin que nadie la arrastre: el ratón (x, y) y el lugar que
+ * ocupa la escena en la ventana (s). Todo va de −1 a 1 y llega suavizado. Medir la
+ * página cuesta, así que solo se hace al pintar y si algo cambió.
+ */
+export function crearMirada(contenedor: HTMLElement) {
+  const va = { x: 0, y: 0, s: 0 };
+  const meta = { x: 0, y: 0, s: 0 };
+  let raton: { x: number; y: number } | null = null;
+  let sucio = true;
+  let visto = 0;
+  const alMover = (ev: PointerEvent) => {
+    if (ev.pointerType !== 'mouse') return;
+    raton = { x: ev.clientX, y: ev.clientY };
+    sucio = true;
+  };
+  const alCorrer = () => { sucio = true; };
+  window.addEventListener('pointermove', alMover, { passive: true });
+  window.addEventListener('scroll', alCorrer, { passive: true });
+  window.addEventListener('resize', alCorrer, { passive: true });
+  const entre = (v: number) => Math.max(-1, Math.min(1, v));
+  const medir = () => {
+    sucio = false;
+    const caja = contenedor.getBoundingClientRect();
+    const altoVentana = window.innerHeight || 1;
+    const medio = caja.top + caja.height / 2;
+    visto = Math.max(0, Math.min(caja.bottom, altoVentana) - Math.max(caja.top, 0)) / Math.min(caja.height || 1, altoVentana);
+    meta.s = entre((medio - altoVentana / 2) / ((altoVentana + caja.height) / 2));
+    if (raton) {
+      meta.x = entre((raton.x - caja.left - caja.width / 2) / (window.innerWidth / 2));
+      meta.y = entre((raton.y - medio) / (altoVentana / 2));
+    }
+  };
+  return {
+    va,
+    /** Parte de la escena que está a la vista, de 0 a 1. */
+    visto: () => { if (sucio) medir(); return visto; },
+    /** `firme`: alguien está arrastrando algo de la escena y la cámara no debe moverse. */
+    avanzar: (dt: number, firme = false) => {
+      if (sucio) medir();
+      if (firme) return;
+      const k = 1 - Math.exp(-dt * 4.5);
+      va.x += (meta.x - va.x) * k;
+      va.y += (meta.y - va.y) * k;
+      va.s += (meta.s - va.s) * k;
+    },
+    dispose: () => {
+      window.removeEventListener('pointermove', alMover);
+      window.removeEventListener('scroll', alCorrer);
+      window.removeEventListener('resize', alCorrer);
+    },
+  };
+}

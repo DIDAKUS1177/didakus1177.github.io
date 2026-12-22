@@ -5,7 +5,7 @@ import { useState } from 'react';
 import Escena, { type Parte } from './Escena';
 import type { Montaje } from './base';
 import type { ParteIshikawa, ParteKpi, PartePareto, ParteTendencia } from './escenasAnalitica';
-import { FILAS_PARETO, ISHIKAWA, KPIS, SEMANAS_PRONOSTICO, SERIE, VITALES } from '../analitica/datos';
+import { FILAS_PARETO, ISHIKAWA, KPIS, SEMANAS_PRONOSTICO, SERIE, VITALES, type FilaPareto } from '../analitica/datos';
 
 type Lang = 'es' | 'en';
 type Texto = { es: string; en: string };
@@ -32,7 +32,7 @@ function Pasos({ pasos, paso, lang, texto }: { pasos: Texto[]; paso: number; lan
           />
         ))}
       </span>
-      <span className="rounded-xl border border-white/15 bg-slate-950/75 px-2.5 py-1 text-[11px] sm:text-xs font-semibold leading-snug text-white">
+      <span className="rounded-xl border border-white/15 bg-slate-950/75 px-2.5 py-1 text-xs font-semibold leading-snug text-white">
         {texto ?? pasos[paso][lang]}
       </span>
     </div>
@@ -47,7 +47,7 @@ const PARTES_PARETO: Parte<PartePareto>[] = [
   { id: 'acumulado', es: 'Acumulado', en: 'Cumulative' },
   { id: 'triviales', es: 'Muchas triviales', en: 'Trivial many' },
 ];
-const suman = Math.round(FILAS_PARETO[VITALES - 1].acumulado);
+const suman = Math.round(FILAS_PARETO.es[VITALES - 1].acumulado);
 const PASOS_PARETO: Texto[] = [
   { es: '1. Medir los minutos de paro de cada causa', en: '1. Measure the downtime minutes of each cause' },
   { es: '2. Ordenarlas de mayor a menor', en: '2. Sort them from largest to smallest' },
@@ -55,14 +55,23 @@ const PASOS_PARETO: Texto[] = [
   { es: `4. Las ${VITALES} primeras causas suman el ${suman} % del paro`, en: `4. The top ${VITALES} causes add up to ${suman}% of downtime` },
 ];
 
-export function ParetoEscena({ lang }: { lang: Lang }) {
+/** Con `datos` arma el Pareto de esas causas; hay que darle otra `key` cuando cambien. */
+export function ParetoEscena({ lang, datos }: { lang: Lang; datos?: { filas: FilaPareto[]; pasos: string[] }; key?: string }) {
   const [paso, setPaso] = useState(-1);
+  const filas = datos?.filas ?? FILAS_PARETO[lang];
+  const recorte = (s: string) => (s.length > 22 ? `${s.slice(0, 21).trimEnd()}…` : s);
+  const partes: Parte<PartePareto>[] = datos
+    ? [
+      ...datos.filas.slice(0, 3).filter((f) => f.vital).map((f, i) => ({ id: `c${i}` as PartePareto, es: recorte(f.largo), en: recorte(f.largo), siempre: true })),
+      PARTES_PARETO[1], PARTES_PARETO[2],
+    ]
+    : PARTES_PARETO;
   return (
     <Escena
       compacta
       lang={lang}
-      partes={PARTES_PARETO}
-      cargar={() => cargar().then((m) => (montaje: Montaje<PartePareto>) => m.crearPareto({ ...montaje, alPaso: setPaso }))}
+      partes={partes}
+      cargar={() => cargar().then((m) => (montaje: Montaje<PartePareto>) => m.crearPareto({ ...montaje, filas, alPaso: setPaso }))}
       aria={lang === 'es'
         ? 'Animación 3D de cómo se arma el Pareto: las barras se ordenan, se apilan en una escalera acumulada y un plano en el 80 % separa las pocas causas vitales.'
         : 'Animated 3D view of how a Pareto chart is built: the bars are sorted, stacked into a cumulative staircase, and a plane at 80% separates the vital few causes.'}
@@ -70,7 +79,7 @@ export function ParetoEscena({ lang }: { lang: Lang }) {
       altura={ALTURA}
       fondo={FONDO}
     >
-      <Pasos pasos={PASOS_PARETO} paso={paso} lang={lang} />
+      <Pasos pasos={PASOS_PARETO} paso={paso} lang={lang} texto={datos?.pasos[paso]} />
     </Escena>
   );
 }

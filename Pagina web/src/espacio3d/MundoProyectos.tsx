@@ -76,14 +76,14 @@ export default function MundoProyectos({ lang, proyectos, bandera, respaldo }: {
     <div id="mundo" tabIndex={-1} className="max-w-7xl mx-auto px-5 sm:px-8 pt-14 text-white outline-none">
       {/* la sombra mantiene legible el título cuando la nave pasa por detrás */}
       <div className="text-center mb-5 [text-shadow:0_1px_10px_#05070f,0_0_4px_#05070f]">
-        <p className="font-display text-2xl sm:text-3xl uppercase tracking-wide">{es ? 'Dónde he trabajado' : 'Where I have worked'}</p>
-        <p className="text-[11px] sm:text-xs text-slate-300/80">
-          {es ? 'Toca un país o gira el globo.' : 'Tap a country or spin the globe.'}
+        <h2 className="font-display text-[clamp(2.2rem,5vw,3.6rem)] leading-[1.05] tracking-[-0.015em]">{es ? 'Dónde he trabajado' : 'Where I have worked'}</h2>
+        <p className="mt-1 text-sm text-slate-300">
+          {es ? 'Toca un país y la nave te lleva, o gira el globo.' : 'Tap a country and the ship takes you there, or spin the globe.'}
         </p>
       </div>
 
       {estado === 'sin3d' ? (
-        <div className="text-gray-900 dark:text-white">{respaldo}</div>
+        <div className="text-white">{respaldo}</div>
       ) : (
         <>
           <div className="flex flex-wrap justify-center gap-2">
@@ -121,7 +121,7 @@ export default function MundoProyectos({ lang, proyectos, bandera, respaldo }: {
                     <span className="leading-tight">
                       <span className="block font-display text-sm sm:text-lg">{nombre(p)}</span>
                       {/* en celular el conteo ya se ve en la lista de abajo */}
-                      <span className="hidden sm:block text-[10px] font-bold uppercase tracking-widest text-sky-300">
+                      <span className="hidden sm:block text-xs font-bold uppercase tracking-wider text-sky-300">
                         {cuantos(proyectos.filter((x) => x.pais === p).length)}
                       </span>
                     </span>
@@ -162,7 +162,7 @@ export default function MundoProyectos({ lang, proyectos, bandera, respaldo }: {
                         {bandera(p, 'w-9 shrink-0')}
                         <span className="min-w-0">
                           <span className="block font-display text-xl leading-tight">{nombre(p)}</span>
-                          <span className="block text-[11px] text-slate-400">
+                          <span className="block text-xs text-slate-400">
                             {cuantos(suyos.length)} · {[...new Set(suyos.map((x) => x.ciudad))].join(', ')}
                           </span>
                         </span>
@@ -181,7 +181,7 @@ export default function MundoProyectos({ lang, proyectos, bandera, respaldo }: {
                         <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: planeta?.color, boxShadow: `0 0 8px 1px ${planeta?.color}` }} />
                         <span className="min-w-0 flex-1">
                           <span className="block text-sm font-semibold leading-snug">{p.titulo}</span>
-                          <span className="block text-[11px] text-slate-400">{p.ciudad}</span>
+                          <span className="block text-xs text-slate-400">{p.ciudad}</span>
                         </span>
                         <span aria-hidden="true" className="text-slate-400">↓</span>
                       </button>

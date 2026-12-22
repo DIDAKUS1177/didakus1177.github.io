@@ -65,10 +65,10 @@ export default function Recaudo({ lang }: { lang: 'es' | 'en' }) {
       altura="h-[360px] sm:h-[560px]"
       fondo="radial-gradient(60% 40% at 50% 62%, rgba(255,150,80,.22), transparent 70%), linear-gradient(180deg, #0b1230 0%, #1d2350 42%, #4a3456 68%, #1a1220 84%, #0a0910 100%)"
     >
-      <div className="absolute left-2 top-2 sm:left-3 sm:top-3 rounded-xl border border-white/15 bg-slate-950/85 px-3 py-2 text-[10px] sm:text-xs text-slate-300">
+      <div className="absolute left-2 top-2 sm:left-3 sm:top-3 rounded-xl border border-white/15 bg-slate-950/85 px-3 py-2 text-[11px] sm:text-xs text-slate-300">
         <p className="font-bold uppercase tracking-wider text-amber-300">{t.recaudado}</p>
         <p className="text-base sm:text-xl font-bold text-white tabular-nums leading-tight">
-          $ {pesos} <span className="text-[10px] sm:text-xs font-semibold text-slate-400">COP</span>
+          $ {pesos} <span className="text-[11px] sm:text-xs font-semibold text-slate-400">COP</span>
         </p>
         <p>
           {t.pagos} <b className="text-white tabular-nums">{cuenta.pagos}</b>

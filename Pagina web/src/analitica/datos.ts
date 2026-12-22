@@ -15,14 +15,35 @@ export const PARETO: (Texto & { corto: Texto; minutos: number })[] = [
   { es: 'Otras', en: 'Other', corto: { es: 'Otras', en: 'Other' }, minutos: 40 },
 ];
 export const TOTAL_PARETO = PARETO.reduce((s, c) => s + c.minutos, 0);
-/** Participación y acumulado de cada causa, en porcentaje. */
-export const FILAS_PARETO = PARETO.reduce<{ parte: number; acumulado: number }[]>((filas, c) => {
-  const antes = filas.length ? filas[filas.length - 1].acumulado : 0;
-  const parte = (c.minutos / TOTAL_PARETO) * 100;
-  return [...filas, { parte, acumulado: antes + parte }];
-}, []);
-/** Las pocas vitales: las causas que entran completas antes del 80 %. */
-export const VITALES = FILAS_PARETO.filter((f) => f.acumulado <= 80).length;
+
+/** Una causa ya ordenada: su valor, su parte del total y lo que se lleva acumulado, en porcentaje. */
+export type FilaPareto = { corto: string; largo: string; valor: number; parte: number; acumulado: number; vital: boolean };
+
+/**
+ * Ordena las causas de mayor a menor y calcula el peso y el acumulado de cada una. Si
+ * son muchas, la cola queda junta en una sola fila al final. Las pocas vitales son las
+ * que entran completas antes del 80 %; siempre hay al menos una.
+ */
+export function armarPareto(causas: { corto: string; largo: string; valor: number }[], junta: (cuantas: number) => string, tope = 8): FilaPareto[] {
+  const orden = causas.filter((c) => c.valor > 0).sort((a, b) => b.valor - a.valor);
+  const total = orden.reduce((s, c) => s + c.valor, 0);
+  const cola = orden.length > tope ? orden.splice(tope - 1) : [];
+  if (cola.length) orden.push({ corto: junta(cola.length), largo: junta(cola.length), valor: cola.reduce((s, c) => s + c.valor, 0) });
+  let suma = 0;
+  return orden.map((c, i) => {
+    suma += c.valor;
+    const acumulado = (suma / total) * 100;
+    const esCola = cola.length > 0 && i === orden.length - 1;
+    return { ...c, parte: (c.valor / total) * 100, acumulado, vital: i === 0 || (!esCola && acumulado <= 80.0001) };
+  });
+}
+
+/** El Pareto de la muestra en cada idioma. */
+export const FILAS_PARETO = {
+  es: armarPareto(PARETO.map((c) => ({ corto: c.corto.es, largo: c.es, valor: c.minutos })), String),
+  en: armarPareto(PARETO.map((c) => ({ corto: c.corto.en, largo: c.en, valor: c.minutos })), String),
+};
+export const VITALES = FILAS_PARETO.es.filter((f) => f.vital).length;
 
 /** Ishikawa de la primera causa del Pareto, con las 6M. */
 export const ISHIKAWA: { efecto: Texto; familias: (Texto & { causas: (Texto & { raiz?: boolean })[] })[] } = {

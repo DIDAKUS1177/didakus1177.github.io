@@ -1,17 +1,11 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Outfit:wght@400;500;600;700;800;900&family=Instrument+Serif:ital@0;1&display=swap');
 @import "tailwindcss";
 
-/* Tailwind v4 usa prefers-color-scheme por defecto: sin esto, el botón de
-   tema no hace nada porque la clase .dark del <html> se ignora. */
-@custom-variant dark (&:where(.dark, .dark *));
-
 @theme {
-  --font-sans: "Outfit", "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Instrument Serif", "Cormorant Garamond", Georgia, "Times New Roman", serif;
+  --font-sans: "Outfit", "Outfit de paso", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Instrument Serif", "Serif de paso", Georgia, "Times New Roman", serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
   
-  /* Acento de marca: azul. El tono cambia por tema porque un solo azul no
-     alcanza contraste en ambos fondos. */
+  /* Acento de marca: azul 400, 7.44:1 sobre el fondo */
   --color-brand: #60A5FA;
   --color-brand-black: #121212;
   --color-brand-white: #FAFAFA;
@@ -19,152 +13,39 @@
   --color-brand-blue: #3B82F6;
 }
 
-/* Azul 700 sobre claro (6.66:1) y azul 400 sobre oscuro (7.44:1): ambos
-   por encima del minimo de 4.5:1 para texto. */
-:root { --color-brand: #1D4ED8; }
-.dark { --color-brand: #60A5FA; }
-
-/* Colores del logo de Didakus (los usa Marca.tsx). El degradado va de azul a
-   verde; en oscuro sube de tono porque el azul profundo se pierde sobre negro. */
+/* Colores del logo de Didakus (los usa Marca.tsx): un degradado de azul a verde, en
+   los tonos que se ven bien sobre negro. */
 :root {
-  --dk-1: #1c58b8; --dk-2: #1a63c8; --dk-3: #1a82cc; --dk-4: #19acd0; --dk-5: #19c2c0; --dk-6: #26d8a6;
-  --dk-a1: #1763bd; --dk-a2: #1e93c9; --dk-a3: #1db1d3; --dk-a4: #1dbfb2; --dk-a5: #22cfa0;
-  --dk-did: #3b465c; --dk-kus: #0b1426;
-}
-.dark {
   --dk-1: #2f78ee; --dk-2: #2f82f2; --dk-3: #2a9cf0; --dk-4: #25bdf0; --dk-5: #22d2d2; --dk-6: #38e6ae;
   --dk-a1: #2f78ee; --dk-a2: #2a9cf0; --dk-a3: #25bdf0; --dk-a4: #22d2d2; --dk-a5: #38e6ae;
   --dk-did: #cbd3da; --dk-kus: #ffffff;
 }
 
 @layer base {
-  /* Sin esto el navegador dibuja los desplegables nativos de <select> en
-     blanco, aunque el resto del sitio este en modo oscuro. Tambien arregla
-     las barras de scroll y los selectores de fecha. */
-  :root { color-scheme: light; }
-  .dark { color-scheme: dark; }
+  /* El sitio es oscuro: así el navegador también dibuja oscuros los desplegables,
+     las barras de desplazamiento y los selectores de fecha. */
+  :root { color-scheme: dark; }
 
+  /* El color del fondo vive en <body> para que el fondo espacial (fijo, detrás del
+     contenido) quede visible en todas las páginas */
   body {
-    @apply font-sans antialiased bg-gray-50 text-gray-900 dark:bg-brand-black dark:text-brand-white transition-colors duration-300;
+    @apply font-sans antialiased bg-[#05070f] text-brand-white;
   }
 }
 
+/* Paneles de vidrio azul noche, para que los párrafos no queden sobre las estrellas */
 .glass {
-  @apply bg-white/70 backdrop-blur-md border border-gray-200 shadow-lg dark:bg-white/5 dark:border-white/10 dark:shadow-none;
-}
-
-.text-gradient {
-  @apply bg-clip-text text-transparent bg-gradient-to-r from-white to-gray-400;
+  background-color: rgba(11, 15, 30, 0.76);
+  border: 1px solid rgba(148, 163, 255, 0.14);
+  backdrop-filter: blur(10px);
 }
 
 .brand-gradient {
   @apply bg-gradient-to-br from-blue-600 to-blue-700;
 }
 
-@keyframes heroGlowMove {
-  0%   { transform: translate(-8%, -6%) scale(1); }
-  50%  { transform: translate(8%, 6%) scale(1.2); }
-  100% { transform: translate(-8%, 8%) scale(1); }
-}
-
 /* Halo detrás del texto del mapa para que se lea sobre tierra o mar */
-:root { --map-halo: #f3f4f6; }
-.dark { --map-halo: #131519; }
-
-.hero-gradient-bg {
-  position: absolute;
-  inset: -15%;
-  background:
-    radial-gradient(circle at 28% 32%, rgba(37, 99, 235, 0.38), transparent 55%),
-    radial-gradient(circle at 72% 62%, rgba(96, 165, 250, 0.24), transparent 50%);
-  filter: blur(50px);
-  animation: heroGlowMove 14s ease-in-out infinite alternate;
-}
-
-/* --- Textura de fondo --- */
-/* Textura de fondo.
-   En oscuro: tejido de fibra de carbono en CSS puro (dos diagonales opuestas
-   alternadas en cuadricula). Sin imagenes, asi que no suma peso de descarga
-   y se ve nitido en cualquier densidad de pantalla.
-   En claro: la fibra de carbono no funciona sobre fondo blanco, asi que se
-   mantiene la rejilla tecnica. */
-.tech-grid {
-  --grid-line: rgba(30, 58, 138, 0.11);
-  --grid-size: 46px;
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background-image:
-    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
-  background-size: var(--grid-size) var(--grid-size);
-  mask-image: radial-gradient(ellipse 90% 80% at 50% 45%, #000 45%, transparent 92%);
-  -webkit-mask-image: radial-gradient(ellipse 90% 80% at 50% 45%, #000 45%, transparent 92%);
-}
-
-/* Puntos en los cruces, solo en modo claro */
-.tech-grid::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background-image: radial-gradient(circle, rgba(37, 99, 235, 0.42) 1.7px, transparent 1.7px);
-  background-size: calc(var(--grid-size) * 4) calc(var(--grid-size) * 4);
-  background-position: center;
-}
-
-.dark .tech-grid {
-  /* intensidad del tejido: subir con cuidado, compite con el texto */
-  --hilo: 0.10;
-  /* la regla base calcula background-size con esta variable */
-  --grid-size: 8px;
-  background-image:
-    repeating-linear-gradient(45deg, rgba(255, 255, 255, var(--hilo)) 0 1px, transparent 1px 4px),
-    repeating-linear-gradient(-45deg, rgba(0, 0, 0, calc(var(--hilo) * 2.2)) 0 1px, transparent 1px 4px);
-  background-size: 8px 8px;
-  mask-image: radial-gradient(ellipse 85% 80% at 50% 45%, #000 45%, transparent 92%);
-  -webkit-mask-image: radial-gradient(ellipse 85% 80% at 50% 45%, #000 45%, transparent 92%);
-}
-
-/* Segunda trama, desfasada media celda: es lo que da el aspecto tejido */
-.dark .tech-grid::after {
-  background-image:
-    repeating-linear-gradient(45deg, rgba(0, 0, 0, calc(var(--hilo) * 1.6)) 0 1px, transparent 1px 4px),
-    repeating-linear-gradient(-45deg, rgba(255, 255, 255, var(--hilo)) 0 1px, transparent 1px 4px);
-  background-size: 8px 8px;
-  background-position: 4px 4px;
-  mask-image: repeating-conic-gradient(#000 0% 25%, transparent 0% 50%);
-  -webkit-mask-image: repeating-conic-gradient(#000 0% 25%, transparent 0% 50%);
-  mask-size: 16px 16px;
-  -webkit-mask-size: 16px 16px;
-}
-
-/* Halo suave para separar el contenido del fondo con textura */
-.section-halo {
-  position: absolute;
-  border-radius: 9999px;
-  filter: blur(90px);
-  pointer-events: none;
-}
-
-/* Zoom lento sobre la foto activa del hero: da sensacion de movimiento
-   sin distraer. Se desactiva si el visitante pidio menos animacion. */
-@keyframes kenBurns {
-  from { transform: scale(1.06) translate3d(0, 0, 0); }
-  to   { transform: scale(1.16) translate3d(-1.5%, -1.5%, 0); }
-}
-
-.hero-ken-burns {
-  animation: kenBurns 22s ease-out forwards;
-}
-
-
-@keyframes floatSlow {
-  0%   { transform: translateY(0) translateX(0); }
-  50%  { transform: translateY(-26px) translateX(14px); }
-  100% { transform: translateY(0) translateX(0); }
-}
-
-.float-slow { animation: floatSlow 18s ease-in-out infinite; }
+:root { --map-halo: #131519; }
 
 /* --- Acabado --- */
 
@@ -183,7 +64,7 @@ html {
   border-radius: 6px;
 }
 
-/* Barra de scroll acorde al tema */
+/* Barra de desplazamiento */
 ::-webkit-scrollbar { width: 11px; height: 11px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {
@@ -197,10 +78,10 @@ html {
 /* Las imagenes nunca desbordan su contenedor */
 img { max-width: 100%; }
 
-/* --- El espacio, en toda la página (modo oscuro) --- */
+/* --- El espacio, en toda la página --- */
 /* Estrellas y unas nebulosas muy suaves, fijas detrás de todo. El mismo azul
    noche de la franja de Proyectos, para que se fundan sin costura. */
-.dark body::before {
+body::before {
   content: '';
   position: fixed;
   inset: 0;
@@ -218,22 +99,10 @@ img { max-width: 100%; }
 }
 
 /* El contenido va por encima del cielo */
-.dark body > * { position: relative; z-index: 1; }
-
-/* La rejilla y el grano son del modo claro: en el espacio sobran */
-.dark .tech-grid, .dark .grano { display: none; }
-
-/* Paneles de vidrio azul noche, para que los párrafos no queden sobre las
-   estrellas. */
-.dark .glass {
-  background-color: rgba(11, 15, 30, 0.76);
-  border-color: rgba(148, 163, 255, 0.14);
-  backdrop-filter: blur(10px);
-}
-
+body > * { position: relative; z-index: 1; }
 
 /* --- Estetica minimalista: titulos de seccion en serif fino --- */
-section h2 {
+section h2, article h2 {
   font-family: var(--font-display);
   font-weight: 400;
   letter-spacing: -0.015em;
@@ -241,33 +110,9 @@ section h2 {
   font-size: clamp(2.2rem, 5vw, 3.6rem);
 }
 
-/* Disco del inicio: el texto del anillo gira despacio y el trazo a mano se
-   dibuja una sola vez al cargar. */
+/* Sin 3D, el texto del anillo de la portada gira despacio */
 @keyframes ringSpin { to { transform: rotate(360deg); } }
 .ring-spin { animation: ringSpin 56s linear infinite; transform-origin: 50% 50%; }
-
-@keyframes scribbleDraw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-.scribble path {
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  animation: scribbleDraw 3s 0.5s cubic-bezier(0.65, 0, 0.35, 1) forwards;
-}
-
-
-/* Capturas del inicio: flotan despacio, cada una con su ritmo */
-@keyframes flota {
-  from { transform: translateY(0) rotate(var(--giro, 0deg)); }
-  to   { transform: translateY(-16px) rotate(calc(var(--giro, 0deg) + 1.6deg)); }
-}
-.flota { animation: flota 10s ease-in-out infinite alternate; }
-
-/* Grano fino de papel impreso, para que el fondo liso no se sienta vacio */
-.grano {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .16 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  mix-blend-mode: multiply;
-  opacity: 0.55;
-}
-
 
 /* Revelado al hacer scroll */
 .reveal {
@@ -287,14 +132,6 @@ section h2 {
 
 /* --- Mapa de proyectos --- */
 :root {
-  --mapa-mar: #e2e7eb;
-  --mapa-tierra: #f6f6f3;
-  --mapa-borde: #c3c7cc;
-  --mapa-activo: rgba(37, 99, 235, 0.2);
-  --mapa-activo-fuerte: rgba(37, 99, 235, 0.36);
-  --mapa-activo-borde: #2563eb;
-}
-.dark {
   --mapa-mar: #0e1013;
   --mapa-tierra: #1b1d22;
   --mapa-borde: #2f323a;
@@ -325,15 +162,11 @@ html[data-movimiento="off"] *::after {
   transition-duration: 0.01ms !important;
   scroll-behavior: auto !important;
 }
-html[data-movimiento="off"] .scribble path,
 html[data-movimiento="off"] .ilu-trazo { stroke-dashoffset: 0 !important; }
 html[data-movimiento="off"] .ilu-titila { opacity: 0.3 !important; }
 html[data-movimiento="off"] .reveal { opacity: 1 !important; transform: none !important; }
-html[data-movimiento="off"] .flota { transform: rotate(var(--giro, 0deg)) !important; }
-
-/* Tiras de fotos del fondo del inicio: avanzan despacio y sin cortes */
-@keyframes cintaFondo { to { transform: translateX(-50%); } }
-.cinta-fondo { animation: cintaFondo 100s linear infinite; }
+/* el recorrido por los planetas es pura animación: en pausa no hay qué recorrer */
+html[data-movimiento="off"] [data-guia] { display: none; }
 
 /* Destello de la tarjeta a la que se llega desde el sistema solar o el globo */
 @keyframes llegada {
@@ -343,21 +176,14 @@ html[data-movimiento="off"] .flota { transform: rotate(var(--giro, 0deg)) !impor
 }
 .llegada { animation: llegada 2.2s ease-out 0.5s; }
 
-/* El espacio de Proyectos: entra y sale fundiéndose con el fondo, sin bordes.
-   En claro anochece por arriba y amanece por abajo; en oscuro apenas se nota
-   dónde empieza. */
+/* La barrita del recorrido guiado: al llenarse pasa al siguiente planeta. Con el ratón
+   encima (o el foco dentro) espera a que se termine de leer. */
+@keyframes avanza { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.avanza { animation: avanza 7.5s linear both; }
+.sostiene:hover .avanza, .sostiene:focus-within .avanza { animation-play-state: paused; }
+
+/* El espacio de Proyectos: entra y sale fundiéndose con el fondo, sin bordes */
 .espacio {
-  background:
-    url('/fondo/estrellas-b.svg') 0 0 / 870px 870px,
-    url('/fondo/estrellas-a.svg') 0 0 / 560px 560px,
-    radial-gradient(38% 20% at 14% 22%, rgba(99, 102, 241, 0.22), transparent 70%),
-    radial-gradient(34% 18% at 88% 46%, rgba(20, 184, 166, 0.17), transparent 70%),
-    radial-gradient(40% 20% at 22% 76%, rgba(251, 146, 60, 0.10), transparent 70%),
-    linear-gradient(to bottom,
-      rgba(5, 7, 15, 0), rgba(12, 18, 48, 0.55) 60px, rgba(8, 12, 32, 0.93) 130px, #05070f 210px,
-      #05070f calc(100% - 210px), rgba(8, 12, 32, 0.93) calc(100% - 130px), rgba(12, 18, 48, 0.55) calc(100% - 60px), rgba(5, 7, 15, 0));
-}
-.dark .espacio {
   background:
     url('/fondo/estrellas-b.svg') 0 0 / 870px 870px,
     url('/fondo/estrellas-a.svg') 0 0 / 560px 560px,
@@ -368,11 +194,6 @@ html[data-movimiento="off"] .flota { transform: rotate(var(--giro, 0deg)) !impor
       rgba(5, 7, 15, 0), rgba(5, 7, 15, 0.82) 150px, #05070f 260px,
       #05070f calc(100% - 260px), rgba(5, 7, 15, 0.82) calc(100% - 150px), rgba(5, 7, 15, 0));
 }
-
-/* --- Fondo general: el color vive en <body> para que el fondo espacial
-   (fixed, detras del contenido) quede visible en todas las paginas --- */
-body { background-color: #efefec; }
-.dark body { background-color: #05070f; }
 
 /* --- Fondo espacial --- */
 @keyframes titila { 0%, 100% { opacity: 0.12; } 50% { opacity: 0.55; } }
@@ -469,3 +290,158 @@ body { background-color: #efefec; }
 
 /* Cursor de mano cuando el mouse esta junto a la nave del fondo */
 .sobre-nave, .sobre-nave * { cursor: pointer !important; }
+
+/* --- Letras de paso -------------------------------------------------------
+   Las de Google llegan un momento después que el texto. Mientras tanto se usan las
+   del equipo, estiradas para que ocupen lo mismo y la página no brinque al cambiar. */
+@font-face {
+  font-family: "Outfit de paso";
+  src: local("Arial"), local("Roboto"), local("Helvetica Neue");
+  font-weight: 100 500;
+  size-adjust: 97%;
+  ascent-override: 103.1%;
+  descent-override: 26.8%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Outfit de paso";
+  src: local("Arial Bold"), local("Roboto Bold"), local("Helvetica Neue Bold");
+  font-weight: 501 900;
+  size-adjust: 91.8%;
+  ascent-override: 108.9%;
+  descent-override: 28.3%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Serif de paso";
+  src: local("Times New Roman"), local("Noto Serif"), local("Times");
+  size-adjust: 82.6%;
+  ascent-override: 119.8%;
+  descent-override: 37.5%;
+  line-gap-override: 0%;
+}
+
+/* --- Botón de WhatsApp ---
+   El verde de la marca con texto blanco no se lee (1.98:1): este es más hondo. */
+.boton-whatsapp { background-color: #0f8a56; }
+.boton-whatsapp:hover { background-color: #0b7a4b; }
+
+/* --- Paso de una página a otra --- */
+.barra { view-transition-name: barra; }
+::view-transition-group(barra) { z-index: 2; }
+::view-transition-old(root) { animation: seVa 0.22s ease-in both; }
+::view-transition-new(root) { animation: llega 0.42s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+@keyframes seVa { to { opacity: 0; transform: scale(0.985); } }
+@keyframes llega { from { opacity: 0; transform: translateY(22px); } }
+
+/* Lo que aparece al cambiar de pestaña */
+@keyframes entra { from { opacity: 0; transform: translateY(10px); } }
+.entra { animation: entra 0.45s cubic-bezier(0.2, 0.7, 0.2, 1); }
+
+/* Cuánto se ha leído de la página, y fotos que se corren un poco al bajar. Donde el
+   navegador no sabe hacerlo con CSS, simplemente quedan quietas. */
+.avance-lectura { display: none; }
+@supports (animation-timeline: scroll()) {
+  .avance-lectura { display: block; animation: avance linear both; animation-timeline: scroll(root); }
+  @keyframes avance { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  html[data-movimiento="off"] .avance-lectura { display: none; }
+  .deriva { animation: deriva linear both; animation-timeline: view(); }
+  .deriva-inversa { animation-direction: reverse; }
+  @keyframes deriva { from { transform: translateY(-5%); } to { transform: translateY(5%); } }
+}
+
+/* La tira de herramientas avanza sin cortes: son dos copias seguidas */
+@keyframes tira { to { transform: translateX(-50%); } }
+.tira { animation: tira 48s linear infinite; }
+.tira:hover { animation-play-state: paused; }
+
+/* Captura a pantalla completa */
+.visor::backdrop { background: rgba(3, 5, 12, 0.9); }
+.visor[open] { animation: entra 0.3s ease-out; }
+
+/* Si la última vez se dejó en inglés, no se muestra el español mientras carga */
+html.espera-idioma #root { visibility: hidden; }
+
+/* En la portada manda la figura 3D: la luna, Saturno y la ruta punteada salen después */
+.fondo-suelto { animation: asoma 0.9s ease-out; }
+html[data-figura] .fondo-suelto { display: none; }
+@keyframes asoma { from { opacity: 0; } }
+
+/* --- Juegos --- */
+/* Mientras se juega, lo de atrás no se mueve ni se dibuja */
+html.jugando { overflow: hidden; }
+html.jugando .fondo-espacial { display: none; }
+/* El destello rojo cuando golpean la nave del juego */
+.golpe { background: radial-gradient(ellipse at center, transparent 45%, rgba(255, 60, 40, 0.55)); animation: apaga 0.55s ease-out forwards; }
+@keyframes apaga { to { opacity: 0; } }
+
+/* Control deslizante de los paneles. --lleno: hasta dónde va; --tinte: color del material */
+.mando { -webkit-appearance: none; appearance: none; height: 20px; background: transparent; cursor: pointer; touch-action: pan-y; }
+.mando::-webkit-slider-runnable-track {
+  height: 5px; border-radius: 9px;
+  background: linear-gradient(to right, color-mix(in srgb, var(--tinte) 75%, white) var(--lleno), rgba(255, 255, 255, 0.13) var(--lleno));
+}
+.mando::-moz-range-track { height: 5px; border-radius: 9px; background: rgba(255, 255, 255, 0.13); }
+.mando::-moz-range-progress { height: 5px; border-radius: 9px; background: color-mix(in srgb, var(--tinte) 75%, white); }
+.mando::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 17px; height: 17px; margin-top: -6px; border-radius: 99px;
+  background: #fff; box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.12);
+}
+.mando::-moz-range-thumb { width: 17px; height: 17px; border: 0; border-radius: 99px; background: #fff; }
+
+/* El botón que hay que oprimir ya */
+@keyframes llama-la-atencion { 0%, 100% { box-shadow: 0 0 0 0 rgba(75, 227, 173, 0.65); } 60% { box-shadow: 0 0 0 14px rgba(75, 227, 173, 0); } }
+.ilu-pulso-boton { animation: llama-la-atencion 1.1s ease-out infinite; }
+
+/* Al llegar por un enlace, el título queda cerca de la barra y no a media pantalla */
+section[id] { scroll-margin-top: -4rem; }
+
+/* --- Notas técnicas --- */
+
+/* Los controles de las figuras: una línea que se llena hasta el valor (--v) */
+.corre { appearance: none; height: 26px; background: transparent; cursor: pointer; }
+.corre::-webkit-slider-runnable-track { height: 4px; border-radius: 99px; background: linear-gradient(to right, var(--color-brand) var(--v), rgba(255, 255, 255, 0.18) var(--v)); }
+.corre::-moz-range-track { height: 4px; border-radius: 99px; background: rgba(255, 255, 255, 0.18); }
+.corre::-moz-range-progress { height: 4px; border-radius: 99px; background: var(--color-brand); }
+.corre::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; margin-top: -7px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 4px rgba(96, 165, 250, 0.28); transition: box-shadow 0.2s; }
+.corre::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 4px rgba(96, 165, 250, 0.28); }
+.corre:hover::-webkit-slider-thumb, .corre:active::-webkit-slider-thumb { box-shadow: 0 0 0 7px rgba(96, 165, 250, 0.32); }
+
+/* En celular la figura se queda arriba y las notas pasan por debajo: este velo las tapa */
+@media (width < 64rem) {
+  .velo { background: linear-gradient(#05070f 76%, transparent); }
+}
+
+/* El alto de los lienzos de las figuras cambia con la pantalla */
+.alto-figura { height: var(--alto-cel); }
+@media (width >= 40rem) { .alto-figura { height: var(--alto); } }
+
+/* Las barras de las figuras crecen al aparecer */
+@keyframes barra { from { opacity: 0; transform: translateY(10px); } }
+.entra-barra { animation: barra 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+
+math { font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", math; }
+
+/* --- En papel: tinta oscura sobre blanco y solo el contenido --- */
+@media print {
+  @page { margin: 15mm; }
+  :root {
+    color-scheme: light;
+    --color-white: #14171f; --color-brand-white: #14171f;
+    --color-gray-100: #14171f; --color-gray-200: #1f2430; --color-gray-300: #2c3240; --color-gray-400: #565e6f;
+    --color-brand: #1d4ed8;
+  }
+  html { font-size: 11.5px; }
+  body { background: none; color: #14171f; }
+  main { padding-top: 0 !important; }
+  .reveal { opacity: 1 !important; transform: none !important; }
+  h2, h3 { break-after: avoid; }
+  p, tr { orphans: 3; widows: 3; }
+  /* las figuras de las notas conservan su fondo oscuro, porque sus trazos son claros */
+  figure[data-sin-disparo] {
+    --color-white: #fff;
+    --color-gray-100: #f3f4f6; --color-gray-200: #e5e7eb; --color-gray-300: #d1d5dc; --color-gray-400: #99a1af;
+    --color-brand: #60a5fa;
+    background: #0a0e1b !important; color: #fff; print-color-adjust: exact; -webkit-print-color-adjust: exact; break-inside: avoid;
+  }
+}

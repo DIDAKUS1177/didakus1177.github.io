@@ -3,7 +3,7 @@
 // gráficos (analitica/datos.ts) y el mismo marco que las escenas de los proyectos.
 import * as THREE from 'three';
 import { crearTaller, rodar, v3, type Escena3D, type Montaje } from './base';
-import { FILAS_PARETO, ISHIKAWA, KPIS, PARETO, TOTAL_PARETO, VITALES, tendencia } from '../analitica/datos';
+import { ISHIKAWA, KPIS, tendencia, type FilaPareto } from '../analitica/datos';
 
 const AZUL = 0x338ced;
 const AZUL_CLARO = 0x93c5fd;
@@ -30,39 +30,45 @@ const avisador = (alPaso: (paso: number) => void) => {
 
 /* ------------------------------------------------------------------ Pareto */
 
-export type PartePareto = 'vitales' | 'ochenta' | 'acumulado' | 'triviales';
+export type PartePareto = 'vitales' | 'ochenta' | 'acumulado' | 'triviales' | 'c0' | 'c1' | 'c2';
 
-export function crearPareto(m: Montaje<PartePareto> & Extra): Escena3D | null {
+/** Hacen falta al menos dos causas. */
+export function crearPareto(m: Montaje<PartePareto> & Extra & { filas: FilaPareto[] }): Escena3D | null {
   const taller = crearTaller(m.contenedor);
   if (!taller) return null;
   const { escena, std, poner, resplandor, suelo, guardar } = taller;
   suelo(7.5, 0);
 
-  const ESCALA = 4 / TOTAL_PARETO;          // todo el paro del mes mide 4 de alto
-  const PASO = 1.02;
-  const xOrden = (i: number) => (i - 2) * PASO;
-  const DESORDEN = [3, 0, 4, 1, 2];         // dónde aparece cada causa antes de ordenar
+  const FILAS = m.filas;
+  const N = FILAS.length;
+  const VITALES = FILAS.filter((f) => f.vital).length;
+  const ALTO = 4;                           // el total (100 %) mide 4 de alto
+  const PASO = N <= 5 ? 1.02 : Math.max(0.64, 5.6 / N);
+  const ANCHO = 0.6 * PASO;
+  const xOrden = (i: number) => (i - (N - 1) / 2) * PASO;
+  // dónde aparece cada causa antes de ordenar: siempre el mismo desorden
+  const DESORDEN = FILAS.map((_, i) => i).sort((a, b) => ((a * 7 + 3) % 11) - ((b * 7 + 3) % 11));
   const FONDO_Z = -0.9;
 
-  const geoBarra = guardar(new THREE.BoxGeometry(0.62, 1, 0.62));
+  const geoBarra = guardar(new THREE.BoxGeometry(ANCHO, 1, 0.62));
   geoBarra.translate(0, 0.5, 0);
   const vital = new THREE.Color(AZUL);
   const resto = new THREE.Color(GRIS);
   const neutro = new THREE.Color(ACERO);
-  const barras = PARETO.map((c) => {
+  const barras = FILAS.map((f) => {
     const mat = std(ACERO, { roughness: 0.35, metalness: 0.3, emissive: AZUL, emissiveIntensity: 0 });
     const barra = poner(geoBarra, mat);
-    return { barra, mat, alto: c.minutos * ESCALA };
+    return { barra, mat, alto: (f.parte / 100) * ALTO };
   });
 
-  // El acumulado detrás: una escalera de vidrio en la misma escala (minutos)
+  // El acumulado detrás: una escalera de vidrio en la misma escala
   const matEscalon = std(AZUL_CLARO, { transparent: true, opacity: 0.16, depthWrite: false, roughness: 0.2 });
-  const escalones = FILAS_PARETO.map((f, i) => {
+  const escalones = FILAS.map((f, i) => {
     const e = poner(geoBarra, matEscalon);
     e.position.set(xOrden(i), 0, FONDO_Z);
-    return { e, alto: (f.acumulado / 100) * 4 };
+    return { e, alto: (f.acumulado / 100) * ALTO };
   });
-  const puntos = FILAS_PARETO.map((f, i) => v3(xOrden(i), (f.acumulado / 100) * 4, FONDO_Z));
+  const puntos = FILAS.map((f, i) => v3(xOrden(i), (f.acumulado / 100) * ALTO, FONDO_Z));
   const camino = new THREE.CurvePath<THREE.Vector3>();
   for (let i = 1; i < puntos.length; i++) camino.add(new THREE.LineCurve3(puntos[i - 1], puntos[i]));
   const geoLinea = guardar(new THREE.TubeGeometry(camino, 120, 0.04, 8, false));
@@ -72,19 +78,21 @@ export function crearPareto(m: Montaje<PartePareto> & Extra): Escena3D | null {
   const marcas = puntos.map((p) => poner(new THREE.SphereGeometry(0.09, 16, 12), matNaranja, escena, p));
 
   // La línea del 80 %: un plano de luz que corta la escalera
-  const Y80 = 0.8 * 4;
+  const Y80 = 0.8 * ALTO;
+  const LARGO = N * PASO + 0.5;
   const plano = new THREE.Group();
   plano.position.set(0, Y80, -0.4);
   escena.add(plano);
   const matPlano = guardar(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
-  const hoja = poner(new THREE.PlaneGeometry(5.6, 2.1), matPlano, plano);
+  const hoja = poner(new THREE.PlaneGeometry(LARGO, 2.1), matPlano, plano);
   hoja.rotation.x = -Math.PI / 2;
   const matBorde = guardar(new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0 }));
   const borde = new THREE.LineSegments(guardar(new THREE.EdgesGeometry(hoja.geometry)), matBorde);
   borde.rotation.x = -Math.PI / 2;
   plano.add(borde);
 
-  const brillo = resplandor(v3(xOrden(0) + PASO / 2, 1.4, 0), 3.2, AZUL, 0);
+  const medioVital = (xOrden(0) + xOrden(VITALES - 1)) / 2;
+  const brillo = resplandor(v3(medioVital, 1.4, 0), 3.2, AZUL, 0);
 
   const T = 15;
   const T_QUIETO = 10.5;
@@ -100,10 +108,10 @@ export function crearPareto(m: Montaje<PartePareto> & Extra): Escena3D | null {
     const orden = suave(tramo(t, 2.2, 3.9));
     realce = suave(tramo(t, 8.2, 9.2)) * fin;
     barras.forEach((b, i) => {
-      const crece = salida(tramo(t, 0.2 + i * 0.28, 1.1 + i * 0.28));
+      const crece = salida(tramo(t, 0.2 + i * (1.12 / N), 1.1 + i * (1.12 / N)));
       b.barra.scale.y = Math.max(0.001, b.alto * crece * fin);
       b.barra.visible = crece * fin > 0.002;
-      const k = limitar(orden * 1.4 - i * 0.1);
+      const k = limitar(orden * 1.4 - i * (0.5 / N));
       const x0 = xOrden(DESORDEN[i]);
       b.barra.position.set(x0 + (xOrden(i) - x0) * suave(k), Math.sin(Math.PI * suave(k)) * 0.5, 0);
       const destino = i < VITALES ? vital : resto;
@@ -111,7 +119,7 @@ export function crearPareto(m: Montaje<PartePareto> & Extra): Escena3D | null {
       b.mat.emissiveIntensity = i < VITALES ? realce * 0.55 : 0;
     });
     escalones.forEach((e, i) => {
-      const crece = salida(tramo(t, 4 + i * 0.3, 4.9 + i * 0.3));
+      const crece = salida(tramo(t, 4 + i * (1.5 / N), 4.9 + i * (1.5 / N)));
       e.e.scale.y = Math.max(0.001, e.alto * crece * fin);
       e.e.visible = crece * fin > 0.002;
     });
@@ -119,7 +127,8 @@ export function crearPareto(m: Montaje<PartePareto> & Extra): Escena3D | null {
     geoLinea.setDrawRange(0, Math.floor(totalIndices * trazo / 6) * 6);
     linea.visible = trazo > 0.001;
     marcas.forEach((mk, i) => {
-      const sale = salida(tramo(trazo, Math.max(0, i / 4 - 0.05), i / 4 + 0.08));
+      const lugar = i / (N - 1);
+      const sale = salida(tramo(trazo, Math.max(0, lugar - 0.05), lugar + 0.08));
       mk.scale.setScalar(Math.max(0.001, sale));
       mk.visible = sale > 0.002;
     });
@@ -137,14 +146,18 @@ export function crearPareto(m: Montaje<PartePareto> & Extra): Escena3D | null {
     encuadre: {
       objetivo: v3(0, 2.0, -0.35),
       medioAlto: 2.95,
-      medioAncho: (a) => (a < 1.1 ? 3.4 : 3.3),
+      medioAncho: (a) => (a < 1.1 ? 3.4 : 3.3) * Math.max(1, LARGO / 5.6),
       azimut: 0.42, elevacion: 0.28, vaiven: 0.12, limite: 0.7,
     },
     rotulos: [
-      { parte: 'vitales', punto: () => v3(xOrden(0) + PASO / 2, barras[0].alto + 0.25, 0), dx: -30, dy: -34, opacidad: () => realce },
-      { parte: 'ochenta', punto: () => v3(2.8, Y80, -0.4), dx: 18, dy: -26, opacidad: () => corte },
+      { parte: 'vitales', punto: () => v3(medioVital, barras[0].alto + 0.25, 0), dx: -30, dy: -34, opacidad: () => realce },
+      { parte: 'ochenta', punto: () => v3(LARGO / 2, Y80, -0.4), dx: 18, dy: -26, opacidad: () => corte },
       { parte: 'acumulado', punto: () => puntos[puntos.length - 1], dx: 16, dy: -20, opacidad: () => tramo(trazo, 0.9, 1) },
-      { parte: 'triviales', punto: () => v3(xOrden(3), 0.55, 0), dx: 22, dy: 22, opacidad: () => realce },
+      { parte: 'triviales', punto: () => v3(xOrden(Math.min(N - 1, VITALES + 1)), 0.55, 0), dx: 22, dy: 22, opacidad: () => realce },
+      // en el Data Lab las primeras causas llevan su nombre
+      ...(['c0', 'c1', 'c2'] as const).slice(0, N).map((parte, i) => ({
+        parte, punto: () => v3(xOrden(i), barras[i].alto + 0.1, 0.3), dx: -22 + i * 26, dy: -46 - i * 6, opacidad: () => realce,
+      })),
     ],
     avanzar,
     estado: () => ({ t, realce, trazo, corte }),

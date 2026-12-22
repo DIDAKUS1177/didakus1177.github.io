@@ -23,14 +23,15 @@ export const DESTINOS: { id: DestinoId; seccion: string; color: string; es: stri
 
 export const planetaDeProyecto = (id: string) => DESTINOS.find((d) => d.seccion === `proyecto-${id}`);
 
-export const ALTO_SISTEMA = 'h-[520px] sm:h-[580px] lg:h-[660px]';
+// En computador llena lo que queda de la primera pantalla, debajo del título
+export const ALTO_SISTEMA = 'h-[540px] sm:h-[clamp(500px,calc(100svh-10rem),740px)]';
 
 /** Baja hasta la sección y, si es una tarjeta, la marca con un destello. */
-export function irA(seccion: string, color: string) {
+export function irA(seccion: string, color: string, suave = true) {
   const el = document.getElementById(seccion);
   if (!el) return;
   const quieto = document.documentElement.dataset.movimiento === 'off';
-  el.scrollIntoView({ behavior: quieto ? 'instant' : 'smooth', block: 'start' });
+  el.scrollIntoView({ behavior: quieto || !suave ? 'instant' : 'smooth', block: 'start' });
   el.focus({ preventScroll: true });
   if (seccion === 'mundo') return;
   el.style.setProperty('--llegada', color);

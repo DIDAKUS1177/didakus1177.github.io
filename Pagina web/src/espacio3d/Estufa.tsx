@@ -82,7 +82,7 @@ export default function Estufa({ lang }: { lang: 'es' | 'en' }) {
             </button>
           ))}
         </div>
-        <p className="rounded-lg bg-slate-950/75 px-2 py-1 text-[10px] sm:text-xs leading-relaxed text-slate-300">
+        <p className="rounded-lg bg-slate-950/75 px-2 py-1 text-[11px] sm:text-xs leading-relaxed text-slate-300">
           {t.cupula} <b ref={cupula} className="text-white tabular-nums">…</b>
           <br />
           {fase === 'viento' ? t.aire : t.humos} <b ref={salida} className="text-white tabular-nums">…</b>

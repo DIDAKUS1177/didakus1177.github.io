@@ -13,6 +13,7 @@ export const ratoLibre = (maximo = 1500) => new Promise<void>((seguir) => {
  * celular lento. Al cambiar de página ya está cumplida.
  */
 export const mostrada = new Promise<void>((listo) => {
+  if (typeof document === 'undefined') return;       // al armar las páginas no hay navegador
   const luego = () => window.setTimeout(listo, 900);
   if (document.readyState === 'complete') luego();
   else window.addEventListener('load', luego, { once: true });
