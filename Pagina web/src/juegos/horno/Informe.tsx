@@ -38,8 +38,9 @@ export default function Informe({ lang, mision, r, receta, viento, colada, inten
   const es = lang === 'es';
   const n = estrellas(mision, r, colada);
   const libre = mision.metas.length === 0;
-  const frases = explicar(r, receta, viento);
+  const frases = explicar(r, receta, viento, colada);
   const helado = r.estado === 'helado';
+  const toneladas = (kg: number) => num((kg * CARGAS * (helado ? 1 : colada.salio)) / 1000, 1);
   const titulo = helado ? (es ? 'El horno se heló' : 'The furnace froze') : libre
     ? (es ? 'Así salió la colada' : 'Here is your cast')
     : n > 0 ? (es ? '¡Buena colada!' : 'Good cast!') : (es ? 'Todavía no' : 'Not yet');
@@ -59,7 +60,7 @@ export default function Informe({ lang, mision, r, receta, viento, colada, inten
         <section className="mt-6">
           <h4 className="flex items-baseline justify-between text-[15px] font-semibold">
             {helado ? (es ? 'Hierro atrapado' : 'Trapped iron') : (es ? 'Arrabio' : 'Hot metal')}
-            <span className="tabular-nums">{num((r.arrabio.kg * CARGAS) / 1000, 1)} t <span className="font-normal text-gray-400">{es ? 'a' : 'at'} {num(r.arrabio.temperatura)} °C</span></span>
+            <span className="tabular-nums">{toneladas(r.arrabio.kg)} t <span className="font-normal text-gray-400">{es ? 'a' : 'at'} {num(r.arrabio.temperatura)} °C</span></span>
           </h4>
           {helado && <p className="mt-1.5 text-[13px] leading-relaxed text-[#ffb15c]">{es ? 'No salió nada por la piquera. Esto es lo que quedó pegado adentro.' : 'Nothing came out of the taphole. This is what stayed stuck inside.'}</p>}
           <ul className="mt-2 space-y-[7px]">
@@ -85,7 +86,7 @@ export default function Informe({ lang, mision, r, receta, viento, colada, inten
         <section className="mt-6">
           <h4 className="flex items-baseline justify-between text-[15px] font-semibold">
             {es ? 'Escoria' : 'Slag'}
-            <span className="tabular-nums">{num((r.escoria.kg * CARGAS) / 1000, 1)} t <span className="font-normal text-gray-400">{num(r.escoria.porTonelada)} kg/t</span></span>
+            <span className="tabular-nums">{toneladas(r.escoria.kg)} t <span className="font-normal text-gray-400">{num(r.escoria.porTonelada)} kg/t</span></span>
           </h4>
           <div className="mt-2.5 flex h-7 gap-[2px] overflow-hidden rounded-[6px]" role="img" aria-label={ESCORIA.map((x) => `${x[lang]} ${num(r.escoria.pct[x.e], 1)}${porciento(lang)}`).join(', ')}>
             {ESCORIA.map((x) => <span key={x.e} style={{ width: `${r.escoria.pct[x.e]}%`, background: x.color }} title={`${x[lang]}: ${num(r.escoria.pct[x.e], 1)}${porciento(lang)}`} />)}

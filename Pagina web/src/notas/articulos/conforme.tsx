@@ -9,7 +9,7 @@ import Plano, { curva, trazo } from '../Plano';
 
 /** El lugar de la lista de errores que da el margen. */
 const lugar = (n: number, nivel: number) => Math.ceil((n + 1) * nivel - 1e-9);
-const pct = (x: number, lang: Idioma, d = 0) => `${cifra(x * 100, d)}${lang === 'es' ? ' ' : ''}%`;
+const pct = (x: number, lang: Idioma, d = 0) => `${cifra(x * 100, d)}${lang === 'es' ? '\u00a0' : ''}%`;
 
 // --- Figura 1: la receta en marcha ----------------------------------------------------------
 const REAL = (x: number) => 4 + 1.7 * Math.sin(x * 0.95) + 0.28 * x;

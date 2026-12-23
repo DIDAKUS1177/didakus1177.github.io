@@ -44,5 +44,7 @@ export const FICHAS_MATERIAL: Record<MaterialId, Ficha> = {
     hace: { es: 'Sílice casi pura. Baja la basicidad.', en: 'Almost pure silica. It lowers the basicity.' },
   },
 };
+/** kg que suben de muestra cuando la carga no lleva ese material. */
+export const DE_MUESTRA: Record<MaterialId, number> = { coque: 5000, sinter: 9000, mineral: 9000, pellets: 9000, oolitico: 9000, caliza: 1500, dolomita: 1500, cuarcita: 800 };
 /** En este orden van las tolvas y los controles. */
 export const ORDEN: MaterialId[] = ['coque', 'sinter', 'mineral', 'pellets', 'oolitico', 'caliza', 'dolomita', 'cuarcita'];

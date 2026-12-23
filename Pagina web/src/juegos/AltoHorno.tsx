@@ -120,8 +120,8 @@ const AltoHorno: Vista = ({ lang }) => {
               <h3 className="text-lg font-semibold">{es ? 'Hasta dónde llega' : 'How far it goes'}</h3>
               <p className="mt-1.5 text-[15.5px] leading-relaxed text-gray-300">
                 {es
-                  ? 'Es un modelo para aprender. La masa cierra exacta, y las reglas de calor y de azufre son aproximaciones publicadas. Para operar un horno hacen falta los análisis de cada lote y el balance térmico completo.'
-                  : 'It is a model for learning. The mass balance closes exactly, and the heat and sulfur rules are published approximations. Running a real furnace takes the analysis of every lot and a full heat balance.'}
+                  ? 'Es un modelo para aprender. La masa cierra exacta, y las reglas de calor y de azufre son aproximaciones publicadas. Los tamaños de la carga se ven en cada tolva, pero no entran en las cuentas. La escoria de este horno tiene su propia boca, como en los de antes; en los de hoy sale por la misma piquera y se separa en el canal, porque flota sobre el arrabio. Para operar un horno hacen falta los análisis de cada lote y el balance térmico completo.'
+                  : 'It is a model for learning. The mass balance closes exactly, and the heat and sulfur rules are published approximations. The burden sizes are shown at each bin, but they are left out of the sums. The slag in this furnace has its own notch, as in older ones; in today’s furnaces it leaves through the same taphole and is separated in the trough, because it floats on the iron. Running a real furnace takes the analysis of every lot and a full heat balance.'}
               </p>
               <p className="mt-3 text-[15.5px] leading-relaxed text-gray-300">
                 {es

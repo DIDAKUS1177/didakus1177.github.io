@@ -3,6 +3,7 @@ import Escena, { type Parte } from './Escena';
 import type { ParteHorno } from './escenaHorno';
 
 const PARTES: Parte<ParteHorno>[] = [
+  { id: 'carro', es: 'Carro báscula', en: 'Scale car' },
   { id: 'skips', es: 'Skips', en: 'Skips', siempre: true },
   { id: 'campanas', es: 'Doble campana', en: 'Double bell' },
   { id: 'tragante', es: 'Tragante', en: 'Throat' },
@@ -24,8 +25,8 @@ export default function AltoHorno({ lang }: { lang: 'es' | 'en' }) {
       cargar={() => import('./escenaHorno').then((m) => m.crearAltoHorno)}
       titulo={es ? 'El alto horno por dentro' : 'Inside the blast furnace'}
       texto={es
-        ? 'La carga sube en los skips y baja en capas de coque y mineral. Por las toberas entra el aire caliente, y abajo se sacan el arrabio y la escoria.'
-        : 'The charge goes up in the skips and descends in layers of coke and ore. Hot air enters through the tuyeres, and hot metal and slag are tapped at the bottom.'}
+        ? 'El carro báscula trae el mineral y los skips lo suben junto con el coque. La carga baja en capas, por las toberas entra el aire caliente y abajo se sacan el arrabio y la escoria.'
+        : 'The scale car brings the ore, and the skips lift it along with the coke. The charge descends in layers, hot air enters through the tuyeres, and hot metal and slag are tapped at the bottom.'}
       aria={es
         ? 'Alto horno en 3D: los skips suben la carga, las capas de coque y mineral bajan y por abajo salen el arrabio y la escoria'
         : '3D blast furnace: skips lift the charge, coke and ore layers descend, and hot metal and slag come out at the bottom'}

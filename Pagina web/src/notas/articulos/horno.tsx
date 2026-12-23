@@ -220,7 +220,7 @@ function Equilibrio({ lang }: { lang: Idioma }) {
       <Plano
         x={[400, 1100]} y={[0, 100]} alto={420} altoCel={360} marcasX={[400, 500, 600, 700, 800, 900, 1000, 1100]} marcasY={[0, 20, 40, 60, 80, 100]}
         nombreX={es ? 'temperatura, °C' : 'temperature, °C'} nombreY={es ? 'CO en la mezcla, %' : 'CO in the mixture, %'} alPunto={mover}
-        aria={es ? `A ${c} grados y con ${co} % de CO queda ${nombre}` : `At ${c} degrees and ${co}% CO, ${nombre} is left`}
+        aria={es ? `A ${c} grados y con ${co}\u00a0% de CO queda ${nombre}` : `At ${c} degrees and ${co}% CO, ${nombre} is left`}
       >
         {({ X, Y, arr, aba, cel }) => (
           <>

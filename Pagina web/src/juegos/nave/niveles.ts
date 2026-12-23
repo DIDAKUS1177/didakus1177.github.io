@@ -124,7 +124,7 @@ export const GALAXIAS: Galaxia[] = [
     distancia: { es: 'A 2.5 millones de años luz', en: '2.5 million light-years away' },
     tamano: { es: 'Unos 260 000 años luz de lado a lado', en: 'About 260,000 light-years across' },
     estrellas: { es: 'Cerca de un billón de estrellas', en: 'About a trillion stars' },
-    dato: { es: 'La probabilidad de que choque con la Vía Láctea en los próximos 10 000 millones de años es cercana al 50 %.', en: 'The odds that it will collide with the Milky Way in the next 10 billion years are close to 50 %.' },
+    dato: { es: 'La probabilidad de que choque con la Vía Láctea en los próximos 10 000 millones de años es cercana al 50\u00a0%.', en: 'The odds that it will collide with the Milky Way in the next 10 billion years are close to 50%.' },
     cielo: [0x12336e, 0x25507a, 0x5b7fb8], sitio: [-30, 20, 66],
     rocas: { C: 0.4, S: 0.44, M: 0.14, H: 0.02 }, campo: 38, nota: 98,
     jefe: {

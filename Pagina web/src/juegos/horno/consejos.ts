@@ -2,6 +2,10 @@
 // 100 kg" salen de volver a calcular el balance con ese cambio, no de una tabla fija.
 import { calcular, type MaterialId, type Receta, type Resultado, type Viento } from './balance';
 import { cifra as n } from '../../cifra';
+import type { Etapa } from './escena';
+import { FICHAS_MATERIAL } from './materiales';
+import type { Colada } from './misiones';
+import { mediaDe, TAMANOS } from './tamanos';
 
 export type Frase = { tono: 'bien' | 'ojo' | 'dato'; es: string; en: string };
 
@@ -12,8 +16,7 @@ export function porCien(receta: Receta, viento: Viento, m: MaterialId, mirar: (r
   return a && b ? mirar(b) - mirar(a) : 0;
 }
 
-
-export function explicar(r: Resultado, receta: Receta, viento: Viento): Frase[] {
+export function explicar(r: Resultado, receta: Receta, viento: Viento, colada?: Colada): Frase[] {
   const f: Frase[] = [];
   const { arrabio, escoria, coque, reparto } = r;
   const pct = (x: number) => n(100 * x);
@@ -43,6 +46,29 @@ export function explicar(r: Resultado, receta: Receta, viento: Viento): Frase[] 
     es: `Sobró coque: la carga pedía ${pide} kg por tonelada y llevaba ${lleva}. Ese calor de más redujo sílice, y el silicio del arrabio subió a ${si} %.`,
     en: `There was coke to spare: the charge needed ${pide} kg per tonne and carried ${lleva}. The extra heat reduced silica, and silicon in the iron rose to ${si}%.`,
   });
+
+  if (r.estado !== 'helado' && colada) {
+    if (colada.abierta === 'antes') f.push({
+      tono: 'dato',
+      es: 'Perforaste antes de que el crisol se llenara, así que habrá que volver a abrir la piquera más pronto.',
+      en: 'You drilled before the hearth was full, so the taphole will have to be opened again sooner.',
+    });
+    if (colada.abierta === 'tarde') f.push({
+      tono: 'ojo',
+      es: 'Perforaste tarde: el líquido subió hasta las toberas. Ahí le estorba al viento y aumenta el riesgo de que una se queme y suelte agua.',
+      en: 'You drilled late: the liquid rose as far as the tuyeres. There it gets in the way of the blast and raises the risk that one burns and leaks water.',
+    });
+    if (colada.tapada === 'antes') f.push({
+      tono: 'dato',
+      es: `Tapaste antes de tiempo. Quedó adentro cerca del ${n(100 * (1 - colada.salio))}\u00a0% de lo que había en el crisol, y sale en la próxima colada.`,
+      en: `You plugged too early. About ${n(100 * (1 - colada.salio))}% of what was in the hearth stayed inside and comes out in the next cast.`,
+    });
+    if (colada.tapada === 'tarde') f.push({
+      tono: 'ojo',
+      es: 'Tapaste tarde. Con el crisol vacío, lo que sale por la piquera es gas a presión que desgasta el agujero y el canal.',
+      en: 'You plugged late. With the hearth empty, what comes out of the taphole is pressurized gas that wears away the hole and the runner.',
+    });
+  }
 
   const cal = Math.abs(porCien(receta, viento, 'caliza', (x) => x.escoria.b2));
   if (escoria.b2 < 1.05) f.push({
@@ -82,18 +108,68 @@ export function explicar(r: Resultado, receta: Receta, viento: Viento): Frase[] 
     es: `Entraron ${n(azufre, 1)} kg de azufre por tonelada, casi todo con el coque. La escoria se llevó el ${pct(reparto.S.escoria)} % y en el arrabio quedó ${n(arrabio.pct.S, 3)} %.`,
     en: `${n(azufre, 1)} kg of sulfur per tonne went in, nearly all of it with the coke. The slag took ${pct(reparto.S.escoria)}% and the iron kept ${n(arrabio.pct.S, 3)}%.`,
   });
-  return f.slice(0, 5);
+  return f.slice(0, 6);
 }
 
-/** Lo que va pasando adentro mientras la carga sube y baja. `k` es el viaje, de 1 a 12. */
+const ARTICULO: Record<MaterialId, string> = {
+  coque: 'El', sinter: 'El', mineral: 'El', pellets: 'Los', oolitico: 'El', caliza: 'La', dolomita: 'La', cuarcita: 'La',
+};
+
+/** El recorrido de un material, desde su tolva hasta la capa que forma. */
+export function camino(e: Etapa, m: MaterialId): { es: string; en: string } {
+  const f = FICHAS_MATERIAL[m];
+  const media = mediaDe(m);
+  const { fracciones } = TAMANOS[m];
+  const [de, a] = [n(fracciones[fracciones.length - 1].de), n(fracciones[0].a)];
+  if (m === 'coque') {
+    if (e === 'pesa') return {
+      es: 'Se abre la compuerta, una criba le quita los finos y la tolva pesadora marca cuánto va cayendo.',
+      en: 'The gate opens, a screen takes out the fines and the weigh hopper shows how much has fallen in.',
+    };
+    if (e === 'vierte') return {
+      es: 'El coque baja por una canaleta directo al skip. No viaja en el carro báscula porque cada caída lo rompe.',
+      en: 'The coke slides down a chute straight into the skip. It does not ride in the scale car because every drop breaks it.',
+    };
+  }
+  switch (e) {
+    case 'pesa': return {
+      es: 'El carro báscula se para debajo de la tolva, se abre la compuerta y la aguja va marcando cuánto cae.',
+      en: 'The scale car stops under the bin, the gate opens and the needle shows how much falls in.',
+    };
+    case 'lleva': return { es: 'Con el peso exacto, corre por la vía hasta el foso de los skips.', en: 'With the exact weight, it runs along the track to the skip pit.' };
+    case 'vierte': return { es: 'Abre el fondo y descarga por la canaleta en el skip que espera abajo.', en: 'It opens its bottom and unloads through the chute into the skip waiting below.' };
+    case 'sube': return { es: 'El malacate jala el skip por el puente inclinado. Mientras uno sube, el otro baja vacío.', en: 'The hoist pulls the skip up the inclined bridge. While one goes up, the other comes down empty.' };
+    case 'campanas': return {
+      es: 'El skip se vuelca arriba. Primero abre la campana chica y, cuando ya cerró, abre la grande: así el gas no se escapa.',
+      en: 'The skip tips at the top. The small bell opens first and, once it has closed, the large one opens, so the gas does not escape.',
+    };
+    default: {
+      const varios = m === 'pellets';
+      return {
+        es: `${ARTICULO[m]} ${f.es.toLowerCase()}, ${media === null ? `de entre ${de} y ${a} mm` : `de unos ${n(media)} mm en promedio`}, ${varios ? 'caen sobre la carga y forman' : 'cae sobre la carga y forma'} una capa nueva.`,
+        en: `${f.en}, ${media === null ? `between ${de} and ${a} mm` : `about ${n(media)} mm on average`}, ${varios ? 'fall on the burden and form' : 'falls on the burden and forms'} a new layer.`,
+      };
+    }
+  }
+}
+
+/** Lo que va pasando mientras la carga sube y baja. `k` es el viaje, de 1 a 12; en el 0 se llena el primer skip. */
 export function relato(k: number, receta: Receta): { es: string; en: string; formula?: string } {
+  if (k <= 0) return {
+    es: 'El coque pasa por una criba, se pesa y cae directo al skip. Mientras menos caídas, menos se rompe.',
+    en: 'The coke crosses a screen, is weighed and drops straight into the skip. The fewer the drops, the less it breaks.',
+  };
   if (k <= 1) return {
-    es: 'El coque sube solo en su skip. Va en capas aparte del mineral para que el gas tenga por dónde pasar.',
-    en: 'Coke goes up in its own skip. It is layered apart from the ore so the gas has a way through.',
+    es: 'Mientras sube, el carro báscula pesa el mineral y los fundentes y los descarga en el otro skip.',
+    en: 'As it goes up, the scale car weighs the ore and the fluxes and unloads them into the other skip.',
   };
   if (k <= 2) return {
     es: 'Ahora suben el mineral y los fundentes. Las dos campanas nunca se abren a la vez: así el gas no se escapa.',
     en: 'Now the ore and fluxes go up. The two bells never open at once, so the gas does not escape.',
+  };
+  if (k <= 3) return {
+    es: 'El coque y el mineral van en capas aparte para que el gas tenga por dónde pasar.',
+    en: 'Coke and ore go in separate layers so the gas has a way through.',
   };
   if (k <= 5) return {
     es: 'Arriba, entre 500 y 950 °C, el monóxido de carbono que sube le quita el oxígeno al mineral.',

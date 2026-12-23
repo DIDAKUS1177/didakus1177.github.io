@@ -325,7 +325,7 @@ export const KpiMetaComponent = ({ lang, foco = -1 }: { lang: 'es' | 'en'; foco?
 
 export const TrendChartComponent = ({ lang }: { lang: 'es' | 'en' }) => {
   const t = lang === 'es'
-    ? { real: 'Real', pronostico: 'Pronóstico', rango: 'Rango probable (80 %)', hoy: 'Hoy', semana: 'Semana', s: 'S', unidad: 't', tabla: 'Toneladas por semana: lo real y el pronóstico', nota: 'Datos de ejemplo: toneladas por semana. Recta de mínimos cuadrados con su intervalo de predicción del 80 %.' }
+    ? { real: 'Real', pronostico: 'Pronóstico', rango: 'Rango probable (80\u00a0%)', hoy: 'Hoy', semana: 'Semana', s: 'S', unidad: 't', tabla: 'Toneladas por semana: lo real y el pronóstico', nota: 'Datos de ejemplo: toneladas por semana. Recta de mínimos cuadrados con su intervalo de predicción del 80\u00a0%.' }
     : { real: 'Actual', pronostico: 'Forecast', rango: 'Likely range (80%)', hoy: 'Today', semana: 'Week', s: 'W', unidad: 't', tabla: 'Tonnes per week: actual and forecast', nota: 'Sample data: tonnes per week. Least-squares line with its 80% prediction interval.' };
   const datos = tendencia();
   const hoy = datos.filter((d) => d.real !== undefined).length;

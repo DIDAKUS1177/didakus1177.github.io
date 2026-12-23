@@ -1,11 +1,14 @@
 // La planta del alto horno en 3D, abierta por delante para ver por dentro: las capas de
 // coque y mineral, la zona cohesiva, las toberas, el arrabio y la escoria en el crisol;
-// dos skips que suben la carga, la doble campana, las estufas, el carro torpedo y la
-// cuchara de escoria. Es un modelo ilustrativo, hecho por código (no usa archivos 3D
-// externos). Lo usan la tarjeta de proyectos (escenaHorno.ts) y el juego (juegos/horno).
+// dos skips que suben la carga, la doble campana, las cuatro estufas, la perforadora y la
+// taponadora de la piquera, el carro torpedo y la cuchara de escoria. Es un modelo
+// ilustrativo, hecho por código (no usa archivos 3D externos). Lo usan la tarjeta de
+// proyectos (escenaHorno.ts) y el juego (juegos/horno).
 import * as THREE from 'three';
 import { RUIDO } from './ruido';
 import { fundir, v3, type Taller } from './base';
+import type { Trozo } from './carroBascula';
+import { armarMaquinas } from './maquinasPiquera';
 
 export const RAD = THREE.MathUtils.degToRad;
 export const CORTE = RAD(55);                       // media abertura del corte frontal
@@ -201,7 +204,7 @@ export function armarPlanta(taller: Taller, { juego = false }: { juego?: boolean
 
   // --- Estufas, chimenea y colector de polvo --------------------------------------------
   const estufa = std(0x8d5240, { metalness: 0.45, roughness: 0.55 });
-  const ESTUFAS = [v3(3.9, 0, -3.9), v3(5.65, 0, -2.9), v3(7.05, 0, -1.45)];
+  const ESTUFAS = [v3(3.75, 0, -4.2), v3(5.25, 0, -3.5), v3(6.65, 0, -2.55), v3(7.92, 0, -1.4)];
   ESTUFAS.forEach((p) => {
     poner(new THREE.CylinderGeometry(0.68, 0.72, 6.5, 32), estufa, horno, v3(p.x, 2.35, p.z));
     poner(new THREE.SphereGeometry(0.69, 32, 14, 0, Math.PI * 2, 0, Math.PI / 2), acero, horno, v3(p.x, 5.6, p.z));
@@ -229,12 +232,13 @@ export function armarPlanta(taller: Taller, { juego = false }: { juego?: boolean
     tubo([enPhi(1.3, phi, 9.9), enPhi(1.9, phi, 11.2), v3(0, 12.35, -1.75)], 0.17, gasSube);
   });
   const bajante = tubo([v3(0, 12.35, -1.75), v3(-1.5, 12.1, -2.3), v3(-2.9, 8.4, -3.05), v3(colector.x, 5.9, colector.z)], 0.3, gasSube);
-  const gasEstufas = tubo([v3(colector.x, 4.4, -4.2), v3(colector.x + 0.3, 0.2, -5.2), v3(0.6, -0.35, -5.4), v3(3.9, 0.2, -4.6)], 0.2, gasSube);
-  const aireCaliente = tubo([v3(7.05, 2.5, -0.72), v3(5.65, 2.5, -2.17), v3(3.9, 2.5, -3.17), enPhi(3.22, RAD(138), 2.5)], 0.26, vientoCaliente);
+  const [e1, , , e4] = ESTUFAS;
+  const gasEstufas = tubo([v3(colector.x, 4.4, -4.2), v3(colector.x + 0.3, 0.2, -5.2), v3(0.6, -0.35, -5.6), v3(e1.x, 0.2, e1.z - 0.7)], 0.2, gasSube);
+  const aireCaliente = tubo([...[...ESTUFAS].reverse().map((p) => v3(p.x - 0.2, 2.5, p.z + 0.72)), enPhi(3.22, RAD(138), 2.5)], 0.26, vientoCaliente);
   const azul = std(0x3b6fb5, { metalness: 0.55, roughness: 0.45 });
-  const aireFrio = tubo([v3(10.6, -0.45, -1.6), v3(8.6, -0.45, -1.2), v3(7.05, -0.2, -1.45)], 0.22, azul);
-  tubo([v3(7.05, -0.45, -1.45), v3(5.65, -0.45, -2.9), v3(3.9, -0.45, -3.9)], 0.18, azul);
-  const humo = tubo([v3(7.55, 0.5, -1.9), v3(8.4, 0.4, -2.9), v3(8.7, 0.5, -3.9)], 0.19, std(0x4d8a5c, { metalness: 0.5, roughness: 0.5 }));
+  const aireFrio = tubo([v3(11.2, -0.45, -1.5), v3(9.4, -0.45, -1.15), v3(e4.x, -0.2, e4.z)], 0.22, azul);
+  tubo(ESTUFAS.map((p) => v3(p.x, -0.45, p.z)), 0.18, azul);
+  const humo = tubo([v3(8.3, 0.5, -1.95), v3(8.65, 0.4, -2.9), v3(8.7, 0.5, -3.9)], 0.19, std(0x4d8a5c, { metalness: 0.5, roughness: 0.5 }));
 
   const geoFlecha = guardar(new THREE.ConeGeometry(0.11, 0.3, 10));
   const flujos = ([
@@ -331,6 +335,20 @@ export function armarPlanta(taller: Taller, { juego = false }: { juego?: boolean
   };
   losa(3.45, 1.45, 2.1, 1.9);
   losa(-3.55, 1.2, 1.5, 1.5);
+  // detrás del canal, donde se estacionan la perforadora y la taponadora
+  losa(4.55, -0.6, 3.3, 2.2);
+  losa(5.35, 1.2, 1.7, 1.4);
+  const baranda = [v3(2.95, -0.08, -1.66), v3(6.16, -0.08, -1.66), v3(6.16, -0.08, 1.86)];
+  baranda.slice(1).forEach((b, i) => {
+    const a = baranda[i];
+    [0.24, 0.46].forEach((y) => barra(v3(a.x, y - 0.08, a.z), v3(b.x, y - 0.08, b.z), 0.022, amarillo));
+    const n = Math.round(a.distanceTo(b) / 0.8);
+    for (let j = i ? 1 : 0; j <= n; j++) {
+      const p = a.clone().lerp(b, j / n);
+      barra(p, p.clone().setY(0.38), 0.022, amarillo);
+    }
+  });
+  const maquinas = armarMaquinas(taller, horno, piquera, RAD(74), -0.08, { acero, aceroOscuro, amarillo });
 
   // Carro torpedo y cuchara de escoria (van sobre rieles, a ras de suelo)
   const suelo = -BASE;
@@ -382,14 +400,14 @@ export function armarPlanta(taller: Taller, { juego = false }: { juego?: boolean
   });
   for (let i = 0; i <= 22; i++) barra(enRampa(i / 22, -0.7, -0.03), enRampa(i / 22, 0.7, -0.03), 0.025, aceroOscuro, escena);
   poner(new THREE.BoxGeometry(2.0, 0.9, 1.9), concreto, escena, v3(-7.35, 0.02, 0));
-  poner(new THREE.CylinderGeometry(0.85, 0.3, 0.75, 4), oxido, escena, v3(-8.05, 1.35, 0)).rotation.y = Math.PI / 4;
-  [-0.55, 0.55].forEach((z) => barra(v3(-8.05, 0, z), v3(-8.05, 1.2, z), 0.06, aceroOscuro, escena));
   // polea en lo alto
   const polea = poner(new THREE.TorusGeometry(0.34, 0.07, 8, 28), amarillo, escena, v3(cima.x + 0.05, cima.y + 0.55, 0));
   [-0.7, 0.7].forEach((z) => barra(enRampa(0.97, z), v3(cima.x + 0.05, cima.y + 0.55, 0), 0.05, oxido, escena));
 
   const geoPiedra = guardar(new THREE.IcosahedronGeometry(1, 0));
+  const geoMonton = guardar(new THREE.SphereGeometry(1, 14, 8));
   const materialesCarga = CARGA.map((c) => std(c, { roughness: 0.95, metalness: 0, flatShading: true }));
+  const trozosCarga = materialesCarga.map((material, i): Trozo => ({ material, geo: geoPiedra, talla: [0.11, 0.085, 0.09][i] }));
   const skips = [-0.43, 0.43].map((z) => {
     const g = new THREE.Group();
     escena.add(g);
@@ -408,8 +426,12 @@ export function armarPlanta(taller: Taller, { juego = false }: { juego?: boolean
       g.add(m);
       return m;
     });
+    // un montón por debajo, para que entre las piedras chicas no se vea el fondo
+    const monton: THREE.Mesh = new THREE.Mesh(geoMonton, materialesCarga[0]);
+    monton.position.set(0, 0.06, 0);
+    g.add(monton);
     const cable = barra(v3(0, 0, 0), v3(0, 1, 0), 0.012, aceroOscuro, escena);
-    return { g, z, piedras, cable };
+    return { g, z, piedras, monton, cable };
   });
   const carrete = v3(cima.x + 0.05, cima.y + 0.55, 0);
   const tensar = (cable: THREE.Mesh, desde: THREE.Vector3) => {
@@ -428,12 +450,13 @@ export function armarPlanta(taller: Taller, { juego = false }: { juego?: boolean
     return { m, vel: v3(0, 0, 0), piso: 0 };
   });
   let turnoPiedra = 0;
-  const soltar = (pos: THREE.Vector3, vel: THREE.Vector3, piso: number, material: THREE.Material) => {
+  const soltar = (pos: THREE.Vector3, vel: THREE.Vector3, piso: number, trozo: Trozo) => {
     const p = lluvia[turnoPiedra++ % lluvia.length];
     p.m.visible = true;
-    p.m.material = material;
+    p.m.material = trozo.material;
+    p.m.geometry = trozo.geo;
     p.m.position.copy(pos);
-    p.m.scale.setScalar(0.055 + Math.random() * 0.045);
+    p.m.scale.setScalar(trozo.talla * (0.6 + Math.random() * 0.45));
     p.vel.copy(vel);
     p.piso = piso;
   };
@@ -464,16 +487,19 @@ export function armarPlanta(taller: Taller, { juego = false }: { juego?: boolean
   const luzTorpedo = foco(0xff8a2a, 5, 4, v3(4.9, BASE + 0.4, 3.0));
   const luzCuchara = foco(0xff6a18, 4, 4, v3(-4.0, BASE + 0.5, 2.4));
   const luzDentro = foco(0xff9a40, 6, 4.5, v3(0, BASE + 2.0, 1.4));
+  // Las estufas se turnan: dos queman gas y se calientan (se les ve el quemador) mientras las
+  // otras dos calientan el viento
+  const quemadores = ESTUFAS.map((p) => resplandor(v3(p.x - 0.12, 0.62, p.z + 0.78), 0.95, 0xff9a3c, 0));
 
   if (!juego) taller.suelo(12.5);
 
   fundir(horno, [lecho, bocaArrabio, bocaEscoria, ...corre.arrabio, ...corre.escoria, ...flujos.flatMap((f) => f.flechas)], guardar);
   fundir(escena, [polea, ...skips.map((s) => s.cable)], guardar);
-  skips.forEach((s) => fundir(s.g, s.piedras, guardar));
+  skips.forEach((s) => fundir(s.g, [...s.piedras, s.monton], guardar));
 
   // --- Lo que mueve cada escena --------------------------------------------------------
   /** Un skip en su sitio: `viaje` de 0 (foso) a 1 (arriba), `volteo` de 0 a 1 y qué tan lleno va. */
-  const ponerSkip = (i: number, viaje: number, volteo: number, lleno: number, tonoDe: (piedra: number) => THREE.Material) => {
+  const ponerSkip = (i: number, viaje: number, volteo: number, lleno: number, trozoDe: (piedra: number) => Trozo) => {
     const s = skips[i];
     s.g.position.copy(enRampa(0.045 + viaje * 0.955, s.z, 0.32));
     s.g.rotation.z = pendiente;
@@ -483,9 +509,15 @@ export function armarPlanta(taller: Taller, { juego = false }: { juego?: boolean
       s.g.position.y += volteo * 0.12;
       s.g.rotation.z = pendiente - volteo * RAD(108);
     }
+    s.monton.visible = lleno > 0.08;
+    s.monton.material = trozoDe(0).material;
+    s.monton.scale.set(0.38, 0.05 + 0.13 * lleno, 0.165);
     s.piedras.forEach((m, j) => {
       m.visible = lleno > j / s.piedras.length;
-      m.material = tonoDe(j);
+      const t = trozoDe(j);
+      m.material = t.material;
+      m.geometry = t.geo;
+      m.scale.setScalar(t.talla * (0.82 + ((j * 3) % 4) * 0.12));
     });
     tensar(s.cable, s.g.position);
   };
@@ -521,18 +553,26 @@ export function armarPlanta(taller: Taller, { juego = false }: { juego?: boolean
     });
     geoChispas.attributes.position.needsUpdate = true;
   };
-  const fluir = (tiempo: number) => flujos.forEach(({ curva, flechas, radio }) => {
-    flechas.forEach((f, i) => {
-      const t = (tiempo * 0.14 + i / flechas.length) % 1;
-      curva.getPointAt(t, f.position);
-      f.position.y += radio;
-      f.quaternion.setFromUnitVectors(v3(0, 1, 0), curva.getTangentAt(t));
-      f.scale.setScalar(Math.min(1, t * 8, (1 - t) * 8));
+  const fluir = (tiempo: number) => {
+    flujos.forEach(({ curva, flechas, radio }) => {
+      flechas.forEach((f, i) => {
+        const t = (tiempo * 0.14 + i / flechas.length) % 1;
+        curva.getPointAt(t, f.position);
+        f.position.y += radio;
+        f.quaternion.setFromUnitVectors(v3(0, 1, 0), curva.getTangentAt(t));
+        f.scale.setScalar(Math.min(1, t * 8, (1 - t) * 8));
+      });
     });
-  });
+    // cada turno, una estufa pasa a soplar y otra vuelve a calentarse
+    quemadores.forEach((q, i) => {
+      const turno = (tiempo / 7 + i) % 4;
+      const quema = Math.min(1, turno * 3, Math.max(0, (2 - turno) * 3));
+      q.material.opacity = 0.85 * quema * (0.85 + 0.15 * Math.sin(tiempo * 13 + i * 2));
+    });
+  };
 
   return {
-    horno, skips, polea, soltar, bocaArrabio, bocaEscoria, piquera, caeArrabio, notaEscoria, materialesCarga, geoPiedra, uCarga, uCorre, lecho, corre, brillos, luzPiquera, luzTorpedo, luzCuchara, luzDentro,
-    enRampa, pendiente, ponerSkip, abrirCampanas, caer, chispear, fluir, poner, acero, aceroOscuro, oxido, amarillo, concreto,
+    horno, skips, polea, soltar, bocaArrabio, bocaEscoria, trozosCarga, geoPiedra, uCarga, uCorre, lecho, corre, brillos, luzPiquera, luzTorpedo, luzCuchara, luzDentro,
+    maquinas, estufas: ESTUFAS, ponerSkip, abrirCampanas, caer, chispear, fluir, acero, aceroOscuro, oxido, amarillo, concreto,
   };
 }

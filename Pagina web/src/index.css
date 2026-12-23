@@ -337,6 +337,7 @@ html[data-movimiento="off"] [data-guia] { display: none; }
 /* Lo que aparece al cambiar de pestaña */
 @keyframes entra { from { opacity: 0; transform: translateY(10px); } }
 .entra { animation: entra 0.45s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.entra-barra { animation: avanza 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both; transform-origin: left; }
 
 /* Cuánto se ha leído de la página, y fotos que se corren un poco al bajar. Donde el
    navegador no sabe hacerlo con CSS, simplemente quedan quietas. */

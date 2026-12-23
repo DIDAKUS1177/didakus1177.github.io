@@ -191,6 +191,12 @@ export function crearRotulador<P extends string>(
       return { ...r, el, px, py, x, y, w, h, op };
     });
     const orden = lista.filter((l) => l.w && l.op > 0.02).sort((a, b) => a.y - b.y);
+    // los centrados van encima de lo que nombran: si dos se tocan, sube uno en vez de bajar a taparlo
+    const encima = orden.filter((l) => l.centro).reverse();
+    encima.forEach((a, i) => encima.slice(0, i).forEach((b) => {
+      if (a.x < b.x + b.w + 4 && b.x < a.x + a.w + 4 && a.y + a.h + 4 > b.y) a.y = b.y - a.h - 4;
+    }));
+    if (encima.length) orden.sort((a, b) => a.y - b.y);
     for (let i = 1; i < orden.length; i++) {
       for (let j = 0; j < i; j++) {
         const a = orden[i], b = orden[j];

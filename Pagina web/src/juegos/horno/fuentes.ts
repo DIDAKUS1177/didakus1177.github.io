@@ -22,6 +22,19 @@ export const FUENTES = {
   bhagat: { quien: 'Bhagat, R. P., Ray, H. S. y Gupta, S. K.', titulo: 'Improvement in Performance of the Blast Furnace at Bhilai through Statistical Analysis and Improvement in Burden Preparation', anio: '1991', url: 'https://doi.org/10.2355/isijinternational.31.669' },
   mousa: { quien: 'Mousa, E. A.', titulo: 'Modern Blast Furnace Ironmaking Technology: Potentials to Meet the Demand of High Hot Metal Production and Lower Energy Consumption', anio: '2019', url: 'https://doi.org/10.30544/414' },
   worldsteel: { quien: 'worldsteel', titulo: 'World Steel in Figures 2026', anio: '2026', url: 'https://worldsteel.org/wp-content/uploads/World-Steel-in-Figures-2026.pdf' },
+  hadi: { quien: 'Hadi, A. et al.', titulo: 'Industrial-scale DEM modelling of segregation in the blast furnace charging system', anio: '2026', url: 'https://doi.org/10.1016/j.powtec.2026.122116' },
+  niu: { quien: 'Niu, Q. et al.', titulo: 'Analysis of the Coke Particle Size Distribution and Porosity of Deadman Based on Blast Furnace Hearth Dissection', anio: '2019', url: 'https://doi.org/10.2355/isijinternational.ISIJINT-2019-253' },
+  iljana: { quien: 'Iljana, M. et al.', titulo: 'Effect of Iron Ore Pellet Size on Metallurgical Properties', anio: '2022', url: 'https://doi.org/10.3390/met12020302' },
+  coche: { quien: 'Coche, L.', titulo: 'Essais industriels d’enrichissement par séparation magnétique à haute intensité d’un minerai lorrain à Kahlenberg (Allemagne), IRSID', anio: '1953', url: 'https://orage.univ-lorraine.fr/files/original/63348a173f93c2c7aa4fb449e368a3ed79919cd7.pdf' },
+  kanbara: { quien: 'Kanbara, K. et al.', titulo: 'Dissection of Blast Furnaces and Their Internal State', anio: '1977', url: 'https://doi.org/10.2355/isijinternational1966.17.371' },
+  johnson: { quien: 'Johnson, J. E.', titulo: 'Blast-Furnace Construction in America', anio: '1917', url: 'https://archive.org/details/blastfurnacecon00johngoog' },
+  satyendra: { quien: 'Satyendra', titulo: 'Blast Furnace Stock House, IspatGuru', anio: '2016', url: 'https://www.ispatguru.com/blast-furnace-stock-house/' },
+  azovmash: { quien: 'Azovmash', titulo: 'Scale car', anio: 's. f.', url: 'https://azovmash.com/en/catalog/242' },
+  gozeling: { quien: 'Gozeling, J. A. et al.', titulo: 'Blast furnace taphole drill, US 4,456,083', anio: '1984', url: 'https://patents.google.com/patent/US4456083A/en' },
+  geyer: { quien: 'Geyer, P. G. y Halifa, Z.', titulo: 'Blast furnace tapping practice at ArcelorMittal South Africa, Vanderbijlpark Works', anio: '2014', url: 'https://www.saimm.co.za/Conferences/FurnaceTapping/097-Geyer.pdf' },
+  nelson: { quien: 'Nelson, L. R. y Hundermark, R. J.', titulo: '‘The tap-hole’: key to furnace performance', anio: '2014', url: 'https://www.saimm.co.za/Conferences/FurnaceTapping/001-Nelson.pdf' },
+  he: { quien: 'He, Q. et al.', titulo: 'Cold Model Study of Blast Gas Discharge from the Taphole during the Blast Furnace Hearth Drainage', anio: '2012', url: 'https://doi.org/10.2355/isijinternational.52.774' },
+  sahin: { quien: 'Şahin, A. y Morari, M.', titulo: 'Optimizing Control of Hot Blast Stoves in Staggered Parallel Operation', anio: '2008', url: 'https://doi.org/10.3182/20080706-5-KR-1001.00337' },
 } satisfies Record<string, Fuente>;
 export type IdFuente = keyof typeof FUENTES;
 
@@ -31,9 +44,16 @@ export const USOS: { es: string; en: string; de: IdFuente[] }[] = [
   { es: 'Mineral oolítico, con los análisis de Paz de Río (la cal y la magnesia son supuestas)', en: 'Oolitic ore, from published Paz de Río analyses (lime and magnesia are assumed)', de: ['ulloa', 'alvarez'] },
   { es: 'Caliza, dolomita y cuarcita', en: 'Limestone, dolomite and quartzite', de: ['kokal', 'bis'] },
   { es: 'Coque, su ceniza y lo que gasta cada cosa', en: 'Coke, its ash and what each change costs', de: ['carpenter', 'bhagat'] },
+  {
+    es: 'Tamaños de la carga (el reparto fino del coque se leyó de una gráfica)', en: 'Burden sizes (the finer split of the coke was read off a chart)',
+    de: ['niu', 'kanbara', 'hadi', 'iljana', 'kokal', 'coche', 'bis', 'bref', 'carpenter'],
+  },
+  { es: 'Carro báscula y camino del coque', en: 'Scale car and the path of the coke', de: ['johnson', 'satyendra', 'azovmash'] },
   { es: 'Rangos normales del arrabio y la escoria', en: 'Usual ranges for hot metal and slag', de: ['bref', 'naito', 'iima'] },
   { es: 'Reparto del azufre', en: 'Sulfur split', de: ['ma', 'zhang', 'banya'] },
   { es: 'Viscosidad y magnesia de la escoria', en: 'Slag viscosity and magnesia', de: ['chen', 'shen'] },
   { es: 'Carbono de saturación', en: 'Carbon saturation', de: ['schrama'] },
   { es: 'Temperatura de llama', en: 'Flame temperature', de: ['mousa'] },
+  { es: 'Perforar y tapar la piquera', en: 'Drilling and plugging the taphole', de: ['gozeling', 'geyer', 'nelson', 'he'] },
+  { es: 'Las cuatro estufas y sus turnos', en: 'The four stoves and their shifts', de: ['bref', 'sahin'] },
 ];

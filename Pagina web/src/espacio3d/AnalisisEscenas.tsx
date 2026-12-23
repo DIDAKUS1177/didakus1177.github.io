@@ -43,7 +43,7 @@ function Pasos({ pasos, paso, lang, texto }: { pasos: Texto[]; paso: number; lan
 
 const PARTES_PARETO: Parte<PartePareto>[] = [
   { id: 'vitales', es: 'Pocas vitales', en: 'Vital few', siempre: true },
-  { id: 'ochenta', es: 'Línea del 80 %', en: '80% line', siempre: true },
+  { id: 'ochenta', es: 'Línea del 80\u00a0%', en: '80% line', siempre: true },
   { id: 'acumulado', es: 'Acumulado', en: 'Cumulative' },
   { id: 'triviales', es: 'Muchas triviales', en: 'Trivial many' },
 ];
@@ -52,7 +52,7 @@ const PASOS_PARETO: Texto[] = [
   { es: '1. Medir los minutos de paro de cada causa', en: '1. Measure the downtime minutes of each cause' },
   { es: '2. Ordenarlas de mayor a menor', en: '2. Sort them from largest to smallest' },
   { es: '3. Acumular: cada escalón suma las anteriores', en: '3. Accumulate: each step adds the previous ones' },
-  { es: `4. Las ${VITALES} primeras causas suman el ${suman} % del paro`, en: `4. The top ${VITALES} causes add up to ${suman}% of downtime` },
+  { es: `4. Las ${VITALES} primeras causas suman el ${suman}\u00a0% del paro`, en: `4. The top ${VITALES} causes add up to ${suman}% of downtime` },
 ];
 
 /** Con `datos` arma el Pareto de esas causas; hay que darle otra `key` cuando cambien. */
@@ -73,7 +73,7 @@ export function ParetoEscena({ lang, datos }: { lang: Lang; datos?: { filas: Fil
       partes={partes}
       cargar={() => cargar().then((m) => (montaje: Montaje<PartePareto>) => m.crearPareto({ ...montaje, filas, alPaso: setPaso }))}
       aria={lang === 'es'
-        ? 'Animación 3D de cómo se arma el Pareto: las barras se ordenan, se apilan en una escalera acumulada y un plano en el 80 % separa las pocas causas vitales.'
+        ? 'Animación 3D de cómo se arma el Pareto: las barras se ordenan, se apilan en una escalera acumulada y un plano en el 80\u00a0% separa las pocas causas vitales.'
         : 'Animated 3D view of how a Pareto chart is built: the bars are sorted, stacked into a cumulative staircase, and a plane at 80% separates the vital few causes.'}
       espera={espera(lang)}
       altura={ALTURA}

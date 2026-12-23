@@ -100,11 +100,11 @@ export const FICHAS: Record<Pagina, Record<Idioma, { titulo: string; descripcion
   horno: {
     es: {
       titulo: 'Juego del alto horno: arma la carga y mira qué arrabio sale',
-      descripcion: 'Juego en 3D para aprender el balance de carga de un alto horno. Pesa mineral, sínter, coque y caliza, súbelos en los skips y mira la composición del arrabio y de la escoria.',
+      descripcion: 'Juego en 3D para aprender el balance de carga de un alto horno. Pesa coque, mineral y caliza, súbelos en los skips, perfora la piquera y mira de qué salieron hechos el arrabio y la escoria.',
     },
     en: {
       titulo: 'Blast furnace game: build the charge and see what iron comes out',
-      descripcion: 'A 3D game to learn the burden calculation of a blast furnace. Weigh ore, sinter, coke and limestone, send them up in the skips and see what the hot metal and slag are made of.',
+      descripcion: 'A 3D game to learn the burden calculation of a blast furnace. Weigh coke, ore and limestone, send them up in the skips, drill the taphole and see what the hot metal and slag are made of.',
     },
   },
   nave: {

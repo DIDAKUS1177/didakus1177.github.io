@@ -1,6 +1,7 @@
 // Las misiones del alto horno: con qué se empieza, qué se puede mover y qué hay que lograr.
 // Cada una enseña una cosa. Las metas marcadas como `extra` dan las otras dos estrellas.
-import { VACIA, VIENTO, type MaterialId, type Receta, type Resultado, type Viento } from './balance';
+import { CARGAS, VACIA, VIENTO, type MaterialId, type Receta, type Resultado, type Viento } from './balance';
+import type { Cierre } from './tiempos';
 
 type Texto = { es: string; en: string };
 export type Meta = {
@@ -13,8 +14,8 @@ export type Meta = {
   unidad?: string;
   extra?: boolean;
 };
-/** Lo que se sabe de la colada además del balance. */
-export type Colada = { receta: Receta; aTiempo: boolean };
+/** Lo que se sabe de la colada además del balance: cuándo se abrió, cuándo se tapó y qué parte del líquido salió. */
+export type Colada = { receta: Receta; abierta: Cierre; tapada: Cierre; salio: number };
 
 export type Mision = {
   id: string;
@@ -50,7 +51,8 @@ const ESCORIA = (max: number, extra = true): Meta => ({
   id: 'e', texto: { es: 'Escoria por tonelada', en: 'Slag per tonne' }, valor: (r) => r.escoria.porTonelada, max, decimales: 0, unidad: 'kg', extra,
 });
 const A_TIEMPO: Meta = {
-  id: 'tiempo', texto: { es: 'Piquera abierta a tiempo', en: 'Taphole opened on time' }, valor: (_, c) => (c.aTiempo ? 1 : 0), min: 1, decimales: 0, extra: true,
+  id: 'tiempo', texto: { es: 'Piquera abierta y tapada a tiempo', en: 'Taphole opened and plugged on time' },
+  valor: (_, c) => (c.salio > 0 && c.abierta === 'bien' && c.tapada === 'bien' ? 1 : 0), min: 1, decimales: 0, extra: true,
 };
 
 export const MISIONES: Mision[] = [
@@ -101,7 +103,7 @@ export const MISIONES: Mision[] = [
     viento: VIENTO,
     libres: ['coque', 'sinter', 'mineral', 'pellets', 'caliza'],
     metas: [
-      { id: 'hm', texto: { es: 'Arrabio por colada', en: 'Hot metal per cast' }, valor: (r) => (r.arrabio.kg * 6) / 1000, min: 58, decimales: 1, unidad: 't' },
+      { id: 'hm', texto: { es: 'Arrabio por colada', en: 'Hot metal per cast' }, valor: (r, c) => (r.arrabio.kg * CARGAS * c.salio) / 1000, min: 58, decimales: 1, unidad: 't' },
       SILICIO(0.3, 0.66), AZUFRE(0.03), COQUE(495), ESCORIA(285),
     ],
   },

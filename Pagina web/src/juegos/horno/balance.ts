@@ -121,7 +121,8 @@ export function calcular(receta: Receta, viento: Viento = VIENTO, analisis: Reco
     ESPECIES.forEach((e) => { fila[e] = (receta[m] * analisis[m][e]) / 100; entra[e] += fila[e]; });
     aporta[m] = fila;
   });
-  if (entra.Fe < 1) return null;
+  // la ceniza del coque trae algo de hierro, pero sin mena no hay arrabio
+  if (entra.Fe < 1 || !FERROSOS.some((m) => receta[m] > 0)) return null;
 
   // Todo depende de todo (la masa de arrabio, su silicio, la escoria, el calor), así que se
   // parte de un valor razonable y se repite hasta que deja de cambiar.

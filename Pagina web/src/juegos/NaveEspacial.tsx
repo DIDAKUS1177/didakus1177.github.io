@@ -21,7 +21,7 @@ const ORIGEN: Record<Idioma, string[]> = {
     'Se hace dentro de las estrellas, cuando fusionan helio.',
     'Todo el del sistema solar salió de estrellas masivas que explotaron.',
     'Aparece en los restos de esas explosiones, como en Casiopea A.',
-    'Cerca del 40 % viene de estrellas masivas que explotaron y el resto, de enanas blancas.',
+    'Cerca del 40\u00a0% viene de estrellas masivas que explotaron y el resto, de enanas blancas.',
   ],
   en: [
     'Left over from the first twenty minutes of the universe.',
@@ -29,7 +29,7 @@ const ORIGEN: Record<Idioma, string[]> = {
     'Made inside stars when they fuse helium.',
     'All of it in the solar system came from massive stars that exploded.',
     'It shows up in the remains of those explosions, such as Cassiopeia A.',
-    'About 40 % comes from massive stars that exploded and the rest from white dwarfs.',
+    'About 40% comes from massive stars that exploded and the rest from white dwarfs.',
   ],
 };
 
@@ -69,12 +69,12 @@ const NaveEspacial: Vista = ({ lang }) => {
           <ol className="border-t border-white/15">
             {GALAXIAS.map((g, i) => (
               <li key={g.id} className="border-b border-white/15">
-                <button type="button" onClick={() => setPedida((p) => ({ n: i, vez: (p?.vez ?? 0) + 1 }))} className="group grid w-full gap-x-8 gap-y-1 py-5 text-left transition-colors hover:bg-white/[0.04] md:grid-cols-[2.5rem_15rem_1fr_16rem_auto] md:items-baseline md:px-3">
-                  <span className="hidden text-sm tabular-nums text-gray-400 md:inline">{i + 1}</span>
+                <button type="button" onClick={() => setPedida((p) => ({ n: i, vez: (p?.vez ?? 0) + 1 }))} className="group grid w-full gap-x-8 gap-y-1 py-5 text-left transition-colors hover:bg-white/[0.04] lg:grid-cols-[2.5rem_15rem_1fr_16rem_auto] lg:items-baseline lg:px-3">
+                  <span className="hidden text-sm tabular-nums text-gray-400 lg:inline">{i + 1}</span>
                   <span className="font-display text-[1.7rem] leading-tight transition-colors group-hover:text-brand">{g.nombre[lang]}</span>
                   <span className="text-[15px] leading-relaxed text-gray-300">{g.clase[lang]}. {g.dato[lang]}</span>
                   <span className="text-[14px] leading-relaxed text-gray-400">{g.jefe ? <>{g.jefe.nombre}. {g.jefe.apodo[lang]}</> : (es ? 'El agujero negro del final' : 'The black hole at the end')}</span>
-                  <span className="mt-1 inline-flex items-center gap-1.5 text-sm font-semibold text-brand md:mt-0">{es ? 'Ir' : 'Go'} <ArrowRight size={16} className="transition-transform group-hover:translate-x-1" /></span>
+                  <span className="mt-1 inline-flex items-center gap-1.5 text-sm font-semibold text-brand lg:mt-0">{es ? 'Ir' : 'Go'} <ArrowRight size={16} className="transition-transform group-hover:translate-x-1" /></span>
                 </button>
               </li>
             ))}
@@ -172,7 +172,7 @@ function Escala({ lang }: { lang: Idioma }) {
             <span key={g.id} className="absolute left-1/2" style={{ top: `${(100 * LEJOS[i][0]) / 54}%` }}>
               <span className={punto} />
               <span className={`absolute top-0 h-px w-5 bg-white/35 ${derecha ? 'left-2' : 'right-2'}`} />
-              <span className={`absolute top-0 w-32 -translate-y-1/2 leading-tight ${derecha ? 'left-9' : 'right-9 text-right'}`}>
+              <span className={`absolute top-0 w-[min(8rem,calc(50vw-3.75rem))] -translate-y-1/2 leading-tight ${derecha ? 'left-9' : 'right-9 text-right'}`}>
                 <b className="block text-[15px] font-semibold">{g.nombre[lang]}</b>
                 <span className="text-[13px] tabular-nums text-gray-400">{lejos(i)}</span>
               </span>

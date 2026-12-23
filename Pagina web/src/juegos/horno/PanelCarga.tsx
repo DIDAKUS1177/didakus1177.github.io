@@ -1,6 +1,6 @@
 // Donde se arma la carga: cuánto va de cada material, el viento y el balance que resulta.
 import { useState } from 'react';
-import { Flame, Lock, Minus, Plus, RotateCcw } from 'lucide-react';
+import { Flame, Lock, Minus, Plus, RotateCcw, Ruler } from 'lucide-react';
 import { porciento } from '../../cifra';
 import type { Idioma } from '../../rutas';
 import { ANALISIS, CARGAS, calcular, type Especie, type MaterialId, type Receta, type Viento } from './balance';
@@ -28,11 +28,14 @@ const SOPLO: Record<keyof Viento, { es: string; en: string; min: number; max: nu
   oxigeno: { es: 'Oxígeno adicional', en: 'Oxygen enrichment', min: 0, max: 6, paso: 0.5, unidad: '%' },
 };
 
-export default function PanelCarga({ lang, mision, receta, viento, onMaterial, onViento, onReponer, onCargar }: {
+export default function PanelCarga({ lang, mision, receta, viento, elegida, onElegir, onMaterial, onViento, onReponer, onCargar }: {
   lang: Idioma;
   mision: Mision;
   receta: Receta;
   viento: Viento;
+  /** La tolva que se está mirando de cerca. */
+  elegida: MaterialId | null;
+  onElegir: (m: MaterialId) => void;
   onMaterial: (m: MaterialId, kg: number) => void;
   onViento: (v: Viento) => void;
   onReponer: () => void;
@@ -61,19 +64,25 @@ export default function PanelCarga({ lang, mision, receta, viento, onMaterial, o
             const kg = receta[m];
             const poner = (x: number) => onMaterial(m, Math.max(0, Math.min(TOPE[m], x)));
             return (
-              <li key={m} className="py-2.5">
+              <li key={m} className={`-mx-2 rounded-lg px-2 py-2.5 transition-colors ${elegida === m ? 'bg-white/8' : ''}`}>
                 <div className="flex items-center gap-2.5">
                   <span aria-hidden="true" className="h-3.5 w-3.5 shrink-0 rounded-[4px] ring-1 ring-white/30" style={{ background: f.color }} />
-                  <span className="text-sm font-semibold" title={f.hace[lang]}>{f[lang]}</span>
+                  <button
+                    type="button" onClick={() => onElegir(m)} aria-pressed={elegida === m} title={`${es ? 'Ver sus tamaños' : 'See its sizes'}. ${f.hace[lang]}`}
+                    className="group -my-1 inline-flex items-center gap-1.5 rounded-md py-1 text-left text-sm font-semibold hover:text-[#ffd9a8]"
+                  >
+                    {f[lang]} <Ruler size={14} aria-hidden="true" className="shrink-0 text-gray-500 transition-colors group-hover:text-[#ffd9a8]" />
+                    <span className="sr-only">{es ? ': ver sus tamaños' : ': see its sizes'}</span>
+                  </button>
                   {libre ? (
                     <span className="ml-auto flex items-center gap-1">
                       <button type="button" aria-label={`${es ? 'Quitar' : 'Remove'} ${PASO[m]} kg: ${f[lang]}`} onClick={() => poner(kg - PASO[m])} disabled={kg <= 0} className="rounded-full p-1.5 transition-colors hover:bg-white/10 disabled:opacity-30"><Minus size={15} /></button>
-                      <output className="w-[4.6rem] text-center text-sm font-semibold tabular-nums">{num(kg)} kg</output>
+                      <output className="w-[4.6rem] text-center text-sm font-semibold tabular-nums">{num(kg, 0, lang)} kg</output>
                       <button type="button" aria-label={`${es ? 'Agregar' : 'Add'} ${PASO[m]} kg: ${f[lang]}`} onClick={() => poner(kg + PASO[m])} disabled={kg >= TOPE[m]} className="rounded-full p-1.5 transition-colors hover:bg-white/10 disabled:opacity-30"><Plus size={15} /></button>
                     </span>
                   ) : (
                     <span className="ml-auto inline-flex items-center gap-1.5 text-sm tabular-nums text-gray-400">
-                      <Lock size={12} aria-label={es ? 'fijo en esta misión' : 'fixed in this mission'} /> {num(kg)} kg
+                      <Lock size={12} aria-label={es ? 'fijo en esta misión' : 'fixed in this mission'} /> {num(kg, 0, lang)} kg
                     </span>
                   )}
                 </div>
@@ -159,7 +168,7 @@ const COLUMNAS: Especie[] = ['Fe', 'CaO', 'SiO2', 'Al2O3', 'MgO', 'S', 'P'];
 function Tabla({ lang, receta, viento }: { lang: Idioma; receta: Receta; viento: Viento }) {
   const es = lang === 'es';
   const r = calcular(receta, viento)!;
-  const kg = (x: number) => (x <= 0 ? '' : num(x, x < 10 ? 1 : 0));
+  const kg = (x: number) => (x <= 0 ? '' : num(x, x < 10 ? 1 : 0, lang));
   return (
     <div className="entra mt-5">
       <h3 className="text-[15px] font-semibold">{es ? 'Balance de la carga, en kg' : 'Charge balance, in kg'}</h3>
