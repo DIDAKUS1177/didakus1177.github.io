@@ -19,6 +19,7 @@ const PRINCIPALES: Entrada[] = [
 const RESTO: Entrada[] = [
   { a: { pagina: 'home', ancla: 'process' }, es: 'Cómo trabajo', en: 'How I work' },
   { a: { pagina: 'home', ancla: 'about' }, es: 'Quién soy', en: 'About me' },
+  { a: { pagina: 'mapas' }, es: 'Mapas', en: 'Maps' },
   { a: { pagina: 'datalab' }, es: 'Data Lab', en: 'Data Lab' },
   { a: { pagina: 'notas' }, es: 'Notas técnicas', en: 'Technical notes' },
   { a: { pagina: 'horno' }, es: 'Juego: alto horno', en: 'Game: blast furnace' },

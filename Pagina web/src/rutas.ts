@@ -5,7 +5,7 @@
 import { createContext, useContext } from 'react';
 
 export type Idioma = 'es' | 'en';
-export type Pagina = 'home' | 'projects' | 'resume' | 'datalab' | 'notas' | 'publicaciones' | 'horno' | 'nave';
+export type Pagina = 'home' | 'projects' | 'resume' | 'datalab' | 'mapas' | 'notas' | 'publicaciones' | 'horno' | 'nave';
 /** Una página y, si hace falta, la nota abierta o el punto de la página al que se va. */
 export type Lugar = { pagina: Pagina; nota?: string; ancla?: string };
 
@@ -16,6 +16,7 @@ const CAMINOS: Record<Pagina, string> = {
   projects: '/proyectos',
   resume: '/curriculum',
   datalab: '/datalab',
+  mapas: '/mapas',
   notas: '/notas',
   publicaciones: '/publicaciones',
   horno: '/juegos/alto-horno',
@@ -81,6 +82,16 @@ export const FICHAS: Record<Pagina, Record<Idioma, { titulo: string; descripcion
     en: {
       titulo: 'Data Lab: Pareto and regression from your CSV file',
       descripcion: 'Load a CSV and get the Pareto chart, the regression and the statistics. The file is processed in your browser and is never sent anywhere.',
+    },
+  },
+  mapas: {
+    es: {
+      titulo: 'Mapas de Colombia y México: población, ingresos y más, por municipio',
+      descripcion: 'Más de 3500 municipios de Colombia y México en un mapa 3D: población, ingresos, pobreza, internet e impuestos, con datos oficiales.',
+    },
+    en: {
+      titulo: 'Maps of Colombia and Mexico: population, income and more by municipality',
+      descripcion: 'More than 3,500 municipalities in Colombia and Mexico on a 3D map: population, income, poverty, internet and taxes, from official data.',
     },
   },
   notas: {

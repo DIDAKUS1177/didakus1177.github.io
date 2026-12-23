@@ -11,6 +11,7 @@ const TRAER: Record<Pagina, () => Promise<{ default: Vista }>> = {
   projects: () => import('./proyectos/Proyectos'),
   resume: () => import('./Resume'),
   datalab: () => import('./DataLab'),
+  mapas: () => import('./mapas/Mapas'),
   notas: () => import('./Conocimiento'),
   publicaciones: () => import('./Conocimiento'),
   horno: () => import('./juegos/AltoHorno'),

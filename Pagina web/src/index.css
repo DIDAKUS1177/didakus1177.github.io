@@ -55,6 +55,8 @@ html {
   scroll-behavior: smooth;
   scroll-padding-top: 6rem;
 }
+/* en el celular, lo que toma el foco no queda debajo del botón flotante de WhatsApp */
+@media (width < 48rem) { html { scroll-padding-bottom: 5.5rem; } }
 
 
 /* Anillo de foco visible solo al navegar con teclado */
@@ -159,7 +161,7 @@ html[data-movimiento="off"] *,
 html[data-movimiento="off"] *::before,
 html[data-movimiento="off"] *::after {
   animation: none !important;
-  transition-duration: 0.01ms !important;
+  transition: none !important;
   scroll-behavior: auto !important;
 }
 html[data-movimiento="off"] .ilu-trazo { stroke-dashoffset: 0 !important; }

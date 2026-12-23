@@ -1,0 +1,227 @@
+// Los controles de arriba: país, indicador, región y buscador.
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Check, ChevronDown, Search, X } from 'lucide-react';
+import type { Idioma } from '../rutas';
+import { CATALOGO, PAISES, TEMAS, type Indicador, type Tema } from './catalogo';
+import { plano, type PaisId } from './datos';
+import { acento } from './escala';
+import type { Territorio } from './geografia';
+
+/** Dos o tres opciones una al lado de la otra. */
+export function Opciones<T extends string>({ titulo, opciones, valor, alCambiar, chico = false, className = '' }: {
+  titulo: string;
+  opciones: { valor: T; nombre: string }[];
+  valor: T;
+  alCambiar: (v: T) => void;
+  chico?: boolean;
+  className?: string;
+}) {
+  return (
+    <div role="group" aria-label={titulo} className={`flex rounded-xl border border-white/12 bg-white/[0.04] p-1 ${chico ? 'text-[13px]' : 'text-[15px]'} ${className}`}>
+      {opciones.map((o) => (
+        <button
+          key={o.valor}
+          type="button"
+          aria-pressed={o.valor === valor}
+          onClick={() => { if (o.valor !== valor) alCambiar(o.valor); }}
+          className={`flex-1 whitespace-nowrap rounded-lg font-medium transition-colors ${chico ? 'min-h-8 px-2.5' : 'min-h-9 px-3.5'} ${o.valor === valor ? 'bg-white text-gray-900' : 'text-gray-300 hover:text-white'}`}
+        >
+          {o.nombre}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** El indicador del mapa. Al tocarlo se abre la lista completa, por temas. */
+export function MenuIndicador({ lang, pais, indicador, alCambiar }: { lang: Idioma; pais: PaisId; indicador: Indicador; alCambiar: (id: string) => void }) {
+  const [abierto, setAbierto] = useState(false);
+  const caja = useRef<HTMLDivElement>(null);
+  const boton = useRef<HTMLButtonElement>(null);
+  const id = useId();
+  const es = lang === 'es';
+  const lista = CATALOGO[pais];
+  const temas = (Object.keys(TEMAS) as Tema[]).filter((t) => lista.some((x) => x.tema === t));
+
+  useEffect(() => {
+    if (!abierto) return;
+    const fuera = (ev: PointerEvent) => { if (!caja.current?.contains(ev.target as Node)) setAbierto(false); };
+    const tecla = (ev: KeyboardEvent) => { if (ev.key === 'Escape') { setAbierto(false); boton.current?.focus(); } };
+    window.addEventListener('pointerdown', fuera);
+    window.addEventListener('keydown', tecla);
+    caja.current?.querySelector<HTMLElement>('[aria-current="true"]')?.focus();
+    return () => { window.removeEventListener('pointerdown', fuera); window.removeEventListener('keydown', tecla); };
+  }, [abierto]);
+
+  return (
+    <div ref={caja} className="relative min-w-0" onBlur={(e) => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) setAbierto(false); }}>
+      <button
+        ref={boton}
+        type="button"
+        aria-expanded={abierto}
+        aria-controls={id}
+        onClick={() => setAbierto((a) => !a)}
+        className="glass group flex w-full min-w-0 items-center gap-3 rounded-xl py-2 pl-3.5 pr-3 text-left transition-colors hover:border-white/30"
+      >
+        <span aria-hidden="true" className="h-9 w-1 shrink-0 rounded-full" style={{ background: acento(TEMAS[indicador.tema].tono) }} />
+        <span className="min-w-0 flex-1">
+          <span className="block text-xs text-gray-400">{es ? 'Indicador' : 'Indicator'}</span>
+          <span className="block truncate text-[17px] font-semibold leading-tight text-white">{indicador.nombre[lang]}</span>
+        </span>
+        <ChevronDown size={18} aria-hidden="true" className={`shrink-0 text-gray-400 transition-transform ${abierto ? 'rotate-180' : ''}`} />
+      </button>
+      {abierto && (
+        <div id={id} className="absolute left-0 top-[calc(100%+0.5rem)] z-40 max-h-[min(34rem,70svh)] w-[min(40rem,calc(100vw-2.5rem))] overflow-y-auto overscroll-contain rounded-2xl border border-white/15 bg-[#0a0e1c]/98 p-3 shadow-2xl sm:columns-2 sm:gap-3">
+          {temas.map((t) => (
+            <section key={t} className="mb-3 break-inside-avoid">
+              <h3 className="flex items-center gap-2 px-3 pb-1 pt-1.5 text-[13px] font-medium text-gray-400">
+                <span aria-hidden="true" className="size-2 rounded-full" style={{ background: acento(TEMAS[t].tono) }} />
+                {TEMAS[t][lang]}
+              </h3>
+              <ul>
+                {lista.filter((x) => x.tema === t).map((x) => (
+                  <li key={x.id}>
+                    <button
+                      type="button"
+                      aria-current={x.id === indicador.id}
+                      onClick={() => { alCambiar(x.id); setAbierto(false); boton.current?.focus(); }}
+                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[15px] text-gray-200 transition-colors hover:bg-white/10 aria-[current=true]:bg-white/10 aria-[current=true]:text-white"
+                    >
+                      <span className="flex-1">{x.nombre[lang]}</span>
+                      {x.id === indicador.id && <Check size={16} aria-hidden="true" className="shrink-0 text-white" />}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** La lista de departamentos o estados: el selector del sistema, que en el celular ya es cómodo. */
+export function MenuRegion({ lang, pais, territorio, region, alCambiar }: { lang: Idioma; pais: PaisId; territorio: Territorio | null; region: number | null; alCambiar: (r: number | null) => void }) {
+  const p = PAISES[pais];
+  const orden = useMemo(() => territorio?.regiones.map((r, i) => ({ ...r, i })).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')) ?? [], [territorio]);
+  const nombre = p.region[lang];
+  return (
+    <label className="glass relative flex min-w-0 items-center rounded-xl transition-colors hover:border-white/30">
+      <span className="pointer-events-none absolute left-3.5 top-2 text-xs text-gray-400">{nombre[0].toUpperCase() + nombre.slice(1)}</span>
+      <select
+        value={region ?? ''}
+        onChange={(e) => alCambiar(e.target.value === '' ? null : +e.target.value)}
+        className="w-full min-w-0 cursor-pointer appearance-none truncate rounded-xl bg-transparent pb-2 pl-3.5 pr-9 pt-[1.45rem] text-[15px] font-medium leading-tight text-white [&>option]:bg-[#0a0e1c]"
+      >
+        <option value="">{p.todo[lang]}</option>
+        {orden.map((r) => <option key={r.codigo} value={r.i}>{r.nombre}</option>)}
+      </select>
+      <ChevronDown size={16} aria-hidden="true" className="pointer-events-none absolute right-3 text-gray-400" />
+    </label>
+  );
+}
+
+type Hallazgo = { clave: string; nombre: string; detalle: string; region: number | null; municipio: number | null };
+
+/** Busca un municipio o una región por su nombre, con o sin tildes. */
+export function Buscador({ lang, pais, territorio, peso, alElegir }: {
+  lang: Idioma;
+  pais: PaisId;
+  territorio: Territorio | null;
+  /** Para poner primero los más poblados. */
+  peso: ((i: number) => number) | null;
+  alElegir: (region: number, municipio: number | null) => void;
+}) {
+  const es = lang === 'es';
+  const id = useId();
+  const campo = useRef<HTMLInputElement>(null);
+  const [texto, setTexto] = useState('');
+  const [activo, setActivo] = useState(0);
+  const [con, setCon] = useState(false);
+  const indice = useMemo(() => {
+    if (!territorio) return [];
+    const { regiones, municipios } = territorio;
+    const lista: (Hallazgo & { plano: string; todo: string })[] = [];
+    regiones.forEach((r, k) => {
+      const tipo = PAISES[pais].region[lang];
+      lista.push({ clave: r.codigo, nombre: r.nombre, detalle: tipo[0].toUpperCase() + tipo.slice(1), region: k, municipio: null, plano: plano(r.nombre), todo: plano(r.nombre) });
+      for (let i = r.desde; i < r.hasta; i++) {
+        lista.push({ clave: municipios.codigo[i], nombre: municipios.nombre[i], detalle: r.nombre, region: k, municipio: i, plano: plano(municipios.nombre[i]), todo: plano(`${municipios.nombre[i]} ${r.nombre}`) });
+      }
+    });
+    return lista;
+  }, [territorio, pais, lang]);
+
+  const resultados = useMemo(() => {
+    const q = plano(texto);
+    if (!q) return [];
+    const palabras = q.split(' ');
+    const seguido = q.replaceAll(' ', '');
+    return indice
+      .filter((x) => palabras.every((p) => x.todo.includes(p)) || x.todo.replaceAll(' ', '').includes(seguido))
+      .map((x) => ({ ...x, orden: x.plano === q ? 0 : x.plano.startsWith(q) ? 1 : x.plano.includes(` ${q}`) ? 2 : x.plano.includes(q) ? 3 : 4 }))
+      .sort((a, b) => a.orden - b.orden || (a.municipio === null ? -1 : 0) - (b.municipio === null ? -1 : 0)
+        || (peso && a.municipio !== null && b.municipio !== null ? peso(b.municipio) - peso(a.municipio) : a.nombre.localeCompare(b.nombre, 'es')))
+      .slice(0, 8);
+  }, [texto, indice, peso]);
+
+  const abierto = con && !!texto.trim();
+  const escoger = (x: Hallazgo) => { setTexto(''); setCon(false); campo.current?.blur(); alElegir(x.region!, x.municipio); };
+  const nombre = es ? 'Buscar un municipio' : 'Search for a municipality';
+  return (
+    <div className="relative min-w-0">
+      <Search size={18} aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-gray-400" />
+      <input
+        ref={campo}
+        type="text"
+        role="combobox"
+        aria-label={nombre}
+        aria-expanded={abierto}
+        aria-controls={`${id}-lista`}
+        aria-activedescendant={abierto && resultados[activo] ? `${id}-${activo}` : undefined}
+        autoComplete="off"
+        spellCheck={false}
+        placeholder={nombre}
+        value={texto}
+        disabled={!territorio}
+        onChange={(e) => { setTexto(e.target.value); setActivo(0); setCon(true); }}
+        onFocus={() => setCon(true)}
+        onBlur={() => setCon(false)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') { setTexto(''); return; }
+          if (!resultados.length) return;
+          if (e.key === 'ArrowDown') { e.preventDefault(); setActivo((a) => (a + 1) % resultados.length); }
+          if (e.key === 'ArrowUp') { e.preventDefault(); setActivo((a) => (a + resultados.length - 1) % resultados.length); }
+          if (e.key === 'Enter') { e.preventDefault(); escoger(resultados[activo]); }
+        }}
+        className="h-13 w-full min-w-0 bg-transparent pl-11 pr-11 text-[15px] text-white outline-offset-[-3px]! placeholder:text-gray-400"
+      />
+      {texto && (
+        <button type="button" aria-label={es ? 'Borrar' : 'Clear'} onMouseDown={(e) => e.preventDefault()} onClick={() => { setTexto(''); campo.current?.focus(); }} className="absolute right-2.5 top-1/2 z-10 grid size-8 -translate-y-1/2 place-items-center rounded-lg text-gray-400 hover:text-white">
+          <X size={16} aria-hidden="true" />
+        </button>
+      )}
+      {abierto && (
+        <ul id={`${id}-lista`} role="listbox" aria-label={nombre} className="absolute inset-x-2 top-[calc(100%+0.25rem)] z-40 overflow-hidden rounded-xl border border-white/15 bg-[#0a0e1c] py-1.5 shadow-2xl">
+          {resultados.map((x, k) => (
+            <li
+              key={x.clave}
+              id={`${id}-${k}`}
+              role="option"
+              aria-selected={k === activo}
+              onMouseDown={(e) => e.preventDefault()}
+              onMouseEnter={() => setActivo(k)}
+              onClick={() => escoger(x)}
+              className={`flex cursor-pointer items-baseline justify-between gap-3 px-4 py-2 ${k === activo ? 'bg-white/10' : ''}`}
+            >
+              <span className="text-[15px] text-white">{x.nombre}</span>
+              <span className="truncate text-[13px] text-gray-400">{x.detalle}</span>
+            </li>
+          ))}
+          {!resultados.length && <li className="px-4 py-2 text-sm text-gray-400">{es ? 'Ningún municipio se llama así.' : 'No municipality matches.'}</li>}
+        </ul>
+      )}
+    </div>
+  );
+}

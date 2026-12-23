@@ -6,6 +6,7 @@ import type { Idioma, Lugar } from './rutas';
 const PAGINAS: { a: Lugar; es: string; en: string }[] = [
   { a: { pagina: 'projects' }, es: 'Proyectos', en: 'Projects' },
   { a: { pagina: 'resume' }, es: 'Currículum', en: 'Resume' },
+  { a: { pagina: 'mapas' }, es: 'Mapas', en: 'Maps' },
   { a: { pagina: 'datalab' }, es: 'Data Lab', en: 'Data Lab' },
   { a: { pagina: 'notas' }, es: 'Notas técnicas', en: 'Technical notes' },
   { a: { pagina: 'horno' }, es: 'Juego del alto horno', en: 'Blast furnace game' },

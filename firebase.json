@@ -34,6 +34,15 @@
         ]
       },
       {
+        "source": "/datos/**",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=3600, stale-while-revalidate=86400"
+          }
+        ]
+      },
+      {
         "source": "**/*.pdf",
         "headers": [
           {
@@ -52,7 +61,7 @@
         ]
       },
       {
-        "source": "/@(proyectos|curriculum|datalab|notas|publicaciones)",
+        "source": "/@(proyectos|curriculum|datalab|mapas|notas|publicaciones)",
         "headers": [
           {
             "key": "Cache-Control",

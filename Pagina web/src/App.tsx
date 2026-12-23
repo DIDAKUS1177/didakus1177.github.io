@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { MotionConfig } from 'motion/react';
+import Aviso from './Aviso';
 import Barra from './Barra';
 import Flotante from './Flotante';
 import { FondoEspacial } from './FondoEspacial';
@@ -22,6 +23,14 @@ const guardado = (clave: string) => {
 const guardar = (clave: string, valor: string) => {
   try { localStorage.setItem(clave, valor); } catch { /* sin almacenamiento */ }
 };
+
+/** Si el idioma venía escrito en la dirección, cambia con la página: el enlace copiado abre lo que se ve. */
+function idiomaEnLaDireccion(lang: string) {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has('lang') || url.searchParams.get('lang') === lang) return;
+  url.searchParams.set('lang', lang);
+  window.history.replaceState(window.history.state, '', url);
+}
 
 /** Cambia algo de la página con un paso suave entre lo de antes y lo nuevo. */
 function conPaso(cambio: () => void) {
@@ -86,6 +95,7 @@ export default function App({ inicial }: { inicial: Lugar }) {
   // El botón "atrás" del navegador
   useEffect(() => {
     const alVolver = (ev: PopStateEvent) => {
+      idiomaEnLaDireccion(document.documentElement.lang);
       const destino = leerLugar(window.location.pathname, window.location.hash);
       const y = (ev.state as { y?: number } | null)?.y;
       const a = actual.current;
@@ -126,6 +136,7 @@ export default function App({ inicial }: { inicial: Lugar }) {
   useEffect(() => {
     document.documentElement.lang = lang;
     guardar('idioma', lang);
+    idiomaEnLaDireccion(lang);
     window.dispatchEvent(new Event('idioma'));         // la nave lo oye para sus textos
   }, [lang]);
   useEffect(() => {
@@ -139,8 +150,8 @@ export default function App({ inicial }: { inicial: Lugar }) {
   return (
     <Navegar.Provider value={ir}>
       <MotionConfig reducedMotion={movimiento ? 'never' : 'always'}>
-        {/* los juegos traen lo suyo y al leer una nota la nave pasaría por encima del texto */}
-        <FondoEspacial nave={nave && lugar.pagina !== 'horno' && lugar.pagina !== 'nave' && !lugar.nota} calma={lugar.pagina === 'notas'} />
+        {/* los juegos y los mapas traen lo suyo y al leer una nota la nave pasaría por encima del texto */}
+        <FondoEspacial nave={nave && !['horno', 'nave', 'mapas'].includes(lugar.pagina) && !lugar.nota} calma={lugar.pagina === 'notas' || lugar.pagina === 'mapas'} />
         <div className="min-h-screen text-brand-white selection:bg-brand selection:text-white">
           <a href="#contenido" onClick={(ev) => { ev.preventDefault(); document.getElementById('contenido')?.focus(); }} className="sr-only focus:not-sr-only focus:fixed! focus:left-4 focus:top-3 focus:z-[60] focus:rounded-full focus:bg-white focus:px-5! focus:py-2.5! focus:text-sm focus:font-semibold focus:text-gray-900">
             {lang === 'es' ? 'Saltar al contenido' : 'Skip to content'}
@@ -154,8 +165,8 @@ export default function App({ inicial }: { inicial: Lugar }) {
             nave={nave}
             onNave={() => setNave((n) => !n)}
           />
-          <main id="contenido" tabIndex={-1} className={`outline-none ${lugar.pagina === 'home' ? '' : 'pt-16'}`}>
-            {Vista && <Vista lang={lang} lugar={lugar} />}
+          <main id="contenido" tabIndex={-1} className={`outline-none! ${lugar.pagina === 'home' ? '' : 'pt-16'}`}>
+            {Vista && <Aviso lang={lang} lugar={lugar}><Vista lang={lang} lugar={lugar} /></Aviso>}
           </main>
           <Pie lang={lang} />
           <Flotante lang={lang} lugar={lugar} />
