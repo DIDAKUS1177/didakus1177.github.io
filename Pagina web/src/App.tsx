@@ -32,6 +32,13 @@ function idiomaEnLaDireccion(lang: string) {
   window.history.replaceState(window.history.state, '', url);
 }
 
+/** Lo que la dirección le pide a la página (un país, un tema), sin contar el idioma. */
+function consultaActual() {
+  const q = new URLSearchParams(window.location.search);
+  q.delete('lang');
+  return q.toString();
+}
+
 /** Cambia algo de la página con un paso suave entre lo de antes y lo nuevo. */
 function conPaso(cambio: () => void) {
   if (quieto() || !document.startViewTransition || document.hidden) flushSync(cambio);
@@ -81,10 +88,17 @@ export default function App({ inicial }: { inicial: Lugar }) {
   const ir = useCallback((destino: Lugar) => {
     const a = actual.current;
     if (destino.pagina === a.pagina && destino.nota === a.nota) {
-      if (destino.ancla !== a.ancla) window.history.pushState(null, '', direccion(destino));
+      if ((destino.consulta ?? '') !== consultaActual()) {
+        // la página lee lo que se le pide (o que ya no se le pide nada) igual que al volver con "atrás"
+        window.history.pushState(null, '', direccion(destino));
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      } else if (destino.ancla !== a.ancla) window.history.pushState(null, '', direccion(destino));
       actual.current = destino;
       bajarA(destino.ancla, true);
-      if (!destino.ancla) window.scrollTo({ top: 0, behavior: quieto() ? 'instant' : 'smooth' });
+      if (!destino.ancla) {
+        window.scrollTo({ top: 0, behavior: quieto() ? 'instant' : 'smooth' });
+        document.getElementById('contenido')?.focus({ preventScroll: true });
+      }
       return;
     }
     // para volver con "atrás" al mismo punto
@@ -130,7 +144,7 @@ export default function App({ inicial }: { inicial: Lugar }) {
       document.title = titulo;
       document.querySelector('meta[name="description"]')?.setAttribute('content', descripcion);
     }
-    document.querySelector('link[rel="canonical"]')?.setAttribute('href', SITIO + direccion({ ...lugar, ancla: undefined }));
+    document.querySelector('link[rel="canonical"]')?.setAttribute('href', SITIO + direccion({ pagina: lugar.pagina, nota: lugar.nota }));
   }, [lugar, lang]);
 
   useEffect(() => {

@@ -178,6 +178,11 @@ html[data-movimiento="off"] [data-guia] { display: none; }
 }
 .llegada { animation: llegada 2.2s ease-out 0.5s; }
 
+/* El índice que baja de la barra. Mientras está abierto, la página de atrás no se mueve */
+@keyframes abreIndice { from { opacity: 0; transform: translateY(-12px); } }
+.indice { animation: abreIndice 0.3s cubic-bezier(0.2, 0.7, 0.3, 1); }
+html:has(.indice) { overflow: hidden; scrollbar-gutter: stable; }
+
 /* La barrita del recorrido guiado: al llenarse pasa al siguiente planeta. Con el ratón
    encima (o el foco dentro) espera a que se termine de leer. */
 @keyframes avanza { from { transform: scaleX(0); } to { transform: scaleX(1); } }

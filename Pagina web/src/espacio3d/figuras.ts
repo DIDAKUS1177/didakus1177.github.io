@@ -2,33 +2,9 @@
 // su sonda, la alcaldía con las casas que le pagan y el globo con los tres países.
 // Cada figura reparte las mismas partículas de otra manera. Aquí solo se decide dónde
 // va cada una; el sombreador de enjambre.ts las mueve.
-//
-// Cada partícula lleva dos grupos de cuatro números por figura:
-//   a = posición (o los datos con los que se calcula) y, al final, el tipo
-//   b = tamaño, brillo, tono y un dato extra
-// El tono va de 0 (azul) a 0.8 (verde); de 0.9 en adelante es naranja.
+// El formato de cada partícula está en obra.ts.
 import { Vector3 } from 'three';
-
-export type Nube = { a: Float32Array; b: Float32Array };
-export type Azar = () => number;
-export type Punto = [x: number, y: number, z: number, tipo: number, tam: number, brillo: number, tono: number, extra: number];
-
-export const sembrado = (semilla: number): Azar => {
-  let s = semilla;
-  return () => ((s = (s * 16807) % 2147483647) / 2147483647);
-};
-
-/** Ordena los puntos con `clave` para que, al cambiar de figura, los vecinos viajen juntos. */
-export function nube(puntos: Punto[], clave: (p: Punto) => number): Nube {
-  const orden = puntos.map((p) => ({ p, k: clave(p) })).sort((x, y) => x.k - y.k);
-  const a = new Float32Array(puntos.length * 4);
-  const b = new Float32Array(puntos.length * 4);
-  orden.forEach(({ p }, i) => {
-    a.set(p.slice(0, 4), i * 4);
-    b.set(p.slice(4), i * 4);
-  });
-  return { a, b };
-}
+import { nube, type Azar, type Nube, type Punto } from './obra';
 
 // --- 0. El anillo --------------------------------------------------------------
 // Tres bandas con huecos entre ellas, como las de Saturno, y un polvo que se abre

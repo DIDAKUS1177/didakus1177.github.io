@@ -7,7 +7,8 @@
 import * as THREE from 'three';
 import { crearMedidor, crearRender, preparar, prepararEntorno, vigilarVista } from './comun';
 import { crearEmblemas } from './emblemas';
-import { CASAS, CIUDADES, MASTIL, MERIDIANO, PUERTA, TUBO, alcaldia, anillo, globo, picado, sembrado, tuberia, type Nube } from './figuras';
+import { CASAS, CIUDADES, MASTIL, MERIDIANO, PUERTA, TUBO, alcaldia, anillo, globo, picado, tuberia } from './figuras';
+import { sembrado, type Nube } from './obra';
 
 export type Rotulo = 'emblema' | 'sonda' | 'corrosion' | 'casa' | 'pago' | 'alcaldia' | 'mexico' | 'colombia' | 'espana';
 export type Enjambre = { destruir: () => void; lista: Promise<boolean> };

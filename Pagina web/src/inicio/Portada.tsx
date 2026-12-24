@@ -10,7 +10,7 @@ import Enlace from '../Enlace';
 import type { Enjambre, Rotulo } from '../espacio3d/enjambre';
 import { distancia, enFila, mostrada } from '../espacio3d/fila';
 import { rondar, type Ronda } from '../espacio3d/patrulla';
-import type { Idioma } from '../rutas';
+import type { Idioma, Lugar } from '../rutas';
 
 type Caso = {
   id: 'inspeccion' | 'alcaldias' | 'consultoras';
@@ -24,7 +24,7 @@ type Caso = {
 };
 
 const TEXTOS: Record<Idioma, {
-  oficio: string; titulo: string; texto: string; cuentame: string; proyectos: string; gratis: string; puertas: string; preguntar: string; casos: Caso[];
+  oficio: string; titulo: string; texto: string; cuentame: string; proyectos: string; gratis: string; puertas: string; preguntar: string; otraCosa: (string | { a: Lugar; dice: string })[]; casos: Caso[];
 }> = {
   es: {
     oficio: 'ingeniero metalúrgico y desarrollador de software',
@@ -35,6 +35,10 @@ const TEXTOS: Record<Idioma, {
     gratis: 'Los primeros 15 minutos son gratis y sin compromiso.',
     puertas: 'Con quién trabajo',
     preguntar: 'Preguntar por mi caso',
+    otraCosa: [
+      '¿Vienes por otra cosa? Puedes ', { a: { pagina: 'resume' }, dice: 'ver mi currículum' }, ', ', { a: { pagina: 'mapas' }, dice: 'explorar los mapas' },
+      ', ', { a: { pagina: 'notas' }, dice: 'leer las notas' }, ' o ', { a: { pagina: 'horno' }, dice: 'jugar con el alto horno' }, '.',
+    ],
     casos: [
       {
         id: 'inspeccion',
@@ -86,6 +90,10 @@ const TEXTOS: Record<Idioma, {
     gratis: 'The first 15 minutes are free, no strings attached.',
     puertas: 'Who I work with',
     preguntar: 'Ask about my case',
+    otraCosa: [
+      'Here for something else? You can ', { a: { pagina: 'resume' }, dice: 'see my resume' }, ', ', { a: { pagina: 'mapas' }, dice: 'explore the maps' },
+      ', ', { a: { pagina: 'notas' }, dice: 'read the notes' }, ' or ', { a: { pagina: 'horno' }, dice: 'play with the blast furnace' }, '.',
+    ],
     casos: [
       {
         id: 'inspeccion',
@@ -350,21 +358,29 @@ export default function Portada({ lang }: { lang: Idioma }) {
           <p className="mt-2.5 text-[13px] text-gray-400">{t.gratis}</p>
         </div>
 
-        <nav aria-label={t.puertas} className="mt-6 min-[900px]:mt-8 min-[900px]:w-[58%]">
-          <ul className="grid gap-x-6 sm:grid-cols-3">
-            {t.casos.map((c) => (
-              <li key={c.id} className="border-t border-white/20">
-                <a href={`#${c.id}`} className="group flex h-full items-start justify-between gap-2 py-2.5 transition-colors hover:text-brand">
-                  <span>
-                    <span className="block text-[15px] font-semibold leading-tight">{c.puerta}</span>
-                    <span className="mt-0.5 block text-[13px] leading-snug text-gray-400">{c.resumen}</span>
-                  </span>
-                  <ArrowDown size={16} className="mt-0.5 shrink-0 transition-transform group-hover:translate-y-0.5" />
-                </a>
-              </li>
-            ))}
-          </ul>
-        </nav>
+        <div className="mt-6 min-[900px]:mt-7 min-[900px]:w-[58%]">
+          <nav aria-label={t.puertas}>
+            <ul className="grid gap-x-6 sm:grid-cols-3">
+              {t.casos.map((c) => (
+                <li key={c.id} className="border-t border-white/20">
+                  <a href={`#${c.id}`} className="group flex h-full items-start justify-between gap-2 py-2.5 transition-colors hover:text-brand">
+                    <span>
+                      <span className="block text-[15px] font-semibold leading-tight">{c.puerta}</span>
+                      <span className="mt-0.5 block text-[13px] leading-snug text-gray-400">{c.resumen}</span>
+                    </span>
+                    <ArrowDown size={16} className="mt-0.5 shrink-0 transition-transform group-hover:translate-y-0.5" />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          {/* quien no viene a contratar también encuentra lo suyo desde la primera pantalla */}
+          <p className="mt-2.5 border-t border-white/20 pt-3 text-[13.5px] leading-relaxed text-gray-400 min-[900px]:text-[14.5px]">
+            {t.otraCosa.map((x) => (typeof x === 'string' ? x : (
+              <Enlace key={x.dice} a={x.a} className="font-semibold text-gray-200 underline decoration-white/30 underline-offset-4 transition-colors hover:text-brand hover:decoration-brand">{x.dice}</Enlace>
+            )))}
+          </p>
+        </div>
       </div>
 
       {/* --- Los tres casos --- */}
