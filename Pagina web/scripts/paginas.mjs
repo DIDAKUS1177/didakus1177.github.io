@@ -6,6 +6,8 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const DIST = 'dist';
+// en desarrollo React deja anotada en la página la ruta de cada archivo en este computador
+process.env.NODE_ENV = 'production';
 // dentro de node_modules Node no hereda el tipo del proyecto: hay que decirle que es un módulo
 writeFileSync('node_modules/.paginas/package.json', '{"type":"module"}');
 const { LUGARES, escribir, SITIO } = await import(pathToFileURL(path.resolve('node_modules/.paginas/servidor.js')).href);
@@ -54,6 +56,7 @@ for (const lugar of LUGARES) {
   const datos = p.datos ? `\n    <script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', ...p.datos }).replace(/</g, '\\u003c')}</script>` : '';
   html = cambiar(html, /\s*<\/head>/, `${[...adelanta].map((f) => `\n    <link rel="modulepreload" crossorigin href="/${f}">`).join('')}${datos}\n  </head>`);
   html = cambiar(html, /<div id="root"><\/div>/, `<div id="root">${p.html}</div>`);
+  if (html.includes('file:///')) throw new Error(`${p.camino} lleva una ruta de este computador`);
   const sale = p.camino === '/' ? `${DIST}/index.html` : `${DIST}${p.camino}.html`;
   mkdirSync(path.dirname(sale), { recursive: true });
   writeFileSync(sale, html);
