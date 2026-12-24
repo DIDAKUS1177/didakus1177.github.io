@@ -3,8 +3,8 @@
 // dice figurasNotas.ts.
 import * as THREE from 'three';
 import { compilados, crearRender, vigilarVista } from './comun';
-import { sembrado, type Nube } from './figuras';
 import { FIGURAS, polvo, type FiguraNota } from './figurasNotas';
+import { sembrado, type Nube } from './obra';
 
 export type EnjambreNotas = { mostrar: (figura: FiguraNota) => void; lista: Promise<boolean>; destruir: () => void };
 
@@ -64,6 +64,12 @@ vec4 mover(vec4 a, vec4 b) {
     p.yz = vec2(c * p.y - s * p.z, s * p.y + c * p.z);
     float h = a.z * 2.0944;
     p.xy = vec2(cos(h) * p.x - sin(h) * p.y, sin(h) * p.x + cos(h) * p.y);
+  } else if (tipo == 9) {
+    // cada engranaje gira al revés del vecino y tanto más rápido como menos dientes tiene
+    float cual = floor(a.z + 0.5);
+    vec3 eje = cual < 0.5 ? vec3(-0.75, -0.18, 0.225) : cual < 1.5 ? vec3(0.565, 0.3, -0.3) : vec3(1.065, -0.566, 0.45);
+    float g = a.x + uTiempo * eje.z;
+    p = vec3(eje.xy + a.y * vec2(cos(g), sin(g)), (a.z - cual) * 1.1);
   }
   return vec4(p, alfa);
 }

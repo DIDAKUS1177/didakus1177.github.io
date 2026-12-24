@@ -28,7 +28,7 @@ export const FUENTES = {
   coche: { quien: 'Coche, L.', titulo: 'Essais industriels d’enrichissement par séparation magnétique à haute intensité d’un minerai lorrain à Kahlenberg (Allemagne), IRSID', anio: '1953', url: 'https://orage.univ-lorraine.fr/files/original/63348a173f93c2c7aa4fb449e368a3ed79919cd7.pdf' },
   kanbara: { quien: 'Kanbara, K. et al.', titulo: 'Dissection of Blast Furnaces and Their Internal State', anio: '1977', url: 'https://doi.org/10.2355/isijinternational1966.17.371' },
   johnson: { quien: 'Johnson, J. E.', titulo: 'Blast-Furnace Construction in America', anio: '1917', url: 'https://archive.org/details/blastfurnacecon00johngoog' },
-  satyendra: { quien: 'Satyendra', titulo: 'Blast Furnace Stock House, IspatGuru', anio: '2016', url: 'https://www.ispatguru.com/blast-furnace-stock-house/' },
+  satyendra: { quien: 'Satyendra', titulo: 'Blast Furnace Stock House, IspatGuru', anio: '2016', url: 'https://web.archive.org/web/20260715201340/https://www.ispatguru.com/blast-furnace-stock-house/' },
   azovmash: { quien: 'Azovmash', titulo: 'Scale car', anio: 's. f.', url: 'https://azovmash.com/en/catalog/242' },
   gozeling: { quien: 'Gozeling, J. A. et al.', titulo: 'Blast furnace taphole drill, US 4,456,083', anio: '1984', url: 'https://patents.google.com/patent/US4456083A/en' },
   geyer: { quien: 'Geyer, P. G. y Halifa, Z.', titulo: 'Blast furnace tapping practice at ArcelorMittal South Africa, Vanderbijlpark Works', anio: '2014', url: 'https://www.saimm.co.za/Conferences/FurnaceTapping/097-Geyer.pdf' },

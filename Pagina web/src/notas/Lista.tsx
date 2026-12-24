@@ -6,12 +6,31 @@ import Enlace from '../Enlace';
 import type { Idioma } from '../rutas';
 import { NOTAS, TEMAS, type Nota, type Tema } from './indice';
 
+/** El tema que viene en la dirección (/notas?tema=economia). */
+const temaPedido = (): Tema | 'todas' => {
+  if (typeof window === 'undefined') return 'todas';
+  const t = new URLSearchParams(window.location.search).get('tema') ?? '';
+  return Object.hasOwn(TEMAS, t) ? (t as Tema) : 'todas';
+};
+
 export default function Lista({ lang, alMirar }: { lang: Idioma; alMirar: (n: Nota) => void }) {
   const es = lang === 'es';
-  const [tema, setTema] = useState<Tema | 'todas'>('todas');
+  const [tema, setTema] = useState(temaPedido);
   const [mira, setMira] = useState(NOTAS[0].id);
   const lista = useRef<HTMLUListElement>(null);
   const hay = NOTAS.filter((n) => tema === 'todas' || n.tema === tema);
+
+  const escoger = (nuevo: Tema | 'todas') => {
+    setTema(nuevo);
+    const url = new URL(window.location.href);
+    if (nuevo === 'todas') url.searchParams.delete('tema'); else url.searchParams.set('tema', nuevo);
+    window.history.replaceState(window.history.state, '', url);
+  };
+  useEffect(() => {
+    const alVolver = () => setTema(temaPedido());
+    window.addEventListener('popstate', alVolver);
+    return () => window.removeEventListener('popstate', alVolver);
+  }, []);
 
   const mirar = (n: Nota) => { setMira(n.id); alMirar(n); };
   const mirarRef = useRef(mirar);
@@ -36,7 +55,7 @@ export default function Lista({ lang, alMirar }: { lang: Idioma; alMirar: (n: No
       <div className="mt-8 flex flex-wrap gap-2" role="group" aria-label={es ? 'Filtrar por tema' : 'Filter by topic'}>
         {(['todas', ...Object.keys(TEMAS)] as (Tema | 'todas')[]).map((k) => (
           <button
-            key={k} type="button" aria-pressed={k === tema} onClick={() => setTema(k)}
+            key={k} type="button" aria-pressed={k === tema} onClick={() => escoger(k)}
             className="rounded-full border border-white/30 px-4 py-1.5 text-sm font-medium transition-colors hover:border-white/70 aria-pressed:border-transparent aria-pressed:bg-white aria-pressed:text-gray-900"
           >
             {k === 'todas' ? (es ? 'Todas' : 'All') : TEMAS[k][lang]}

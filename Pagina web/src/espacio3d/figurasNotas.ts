@@ -5,62 +5,16 @@
 // Tipos (los mueve enjambreNotas.ts): 0 quieto, 1 gira sobre el eje vertical (extra =
 // velocidad), 2 sube o baja (extra = velocidad), 3 sale del centro, 4 parpadea, 5 baja y
 // vuelve, 6 viaja del teléfono a la nube y al otro teléfono, 7 cae por el tablero de
-// Galton, 8 corre por uno de los tres aros (x = ángulo, y = radio, z = cuál).
-import { nube, type Azar, type Nube, type Punto } from './figuras';
+// Galton, 8 corre por uno de los tres aros (x = ángulo, y = radio, z = cuál), 9 gira con uno
+// de los tres engranajes (lo mismo, y los decimales de z son la profundidad).
+import { TASA } from '../notas/articulos/tasas.datos';
+import { AZUL, BLANCO, FUEGO, TAU, VERDE, obra, type Hacer, type V } from './obra';
 
 export type FiguraNota =
   | 'estrella' | 'horno' | 'balanza' | 'tubo' | 'matriz' | 'banda' | 'cristal' | 'campana' | 'telefonos'
-  | 'galton' | 'silicatos' | 'aros';
+  | 'galton' | 'silicatos' | 'aros' | 'tasas' | 'salario' | 'engranajes';
 
-type V = [number, number, number];
-type Luz = { tam?: number; brillo?: number; tono?: number; tipo?: number; extra?: () => number };
-const { PI, cos, sin, sqrt, exp, hypot, cbrt } = Math;
-const TAU = PI * 2;
-// los tonos: azul, verde, blanco y naranja (ver figuras.ts)
-const AZUL = 0.1, VERDE = 0.74, BLANCO = 0.87, FUEGO = 0.95;
-
-/** Junta piezas (cada una con su peso) y al final reparte las n partículas entre todas. */
-function obra(n: number, azar: Azar) {
-  const piezas: { peso: number; punto: () => Punto }[] = [];
-  const mas = (peso: number, donde: () => V, l: Luz = {}) => {
-    piezas.push({ peso, punto: () => {
-      const [x, y, z] = donde();
-      return [x, y, z, l.tipo ?? 0, (l.tam ?? 0.8) * (0.7 + azar() * 0.6), (l.brillo ?? 0.8) * (0.62 + azar() * 0.38), l.tono ?? AZUL, l.extra ? l.extra() : azar()];
-    } });
-  };
-  const linea = (a: V, b: V, l: Luz = {}, peso = 1) => mas(hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * peso, () => {
-    const u = azar();
-    const j = () => (azar() - 0.5) * 0.014;
-    return [a[0] + (b[0] - a[0]) * u + j(), a[1] + (b[1] - a[1]) * u + j(), a[2] + (b[2] - a[2]) * u + j()];
-  }, l);
-  const bola = (c: V, r: number, l: Luz = {}, peso = r * r * 16, llena = false) => mas(peso, () => {
-    const z = 2 * azar() - 1, a = azar() * TAU, s = sqrt(1 - z * z), q = llena ? r * cbrt(azar()) : r;
-    return [c[0] + q * s * cos(a), c[1] + q * z, c[2] + q * s * sin(a)];
-  }, l);
-  const aro = (c: V, r: number, eje: 'y' | 'z', l: Luz = {}, peso = r * 4) => mas(peso, () => {
-    const a = azar() * TAU, j = (azar() - 0.5) * 0.016;
-    return eje === 'y' ? [c[0] + cos(a) * r, c[1] + j, c[2] + sin(a) * r] : [c[0] + cos(a) * r, c[1] + sin(a) * r, c[2] + j];
-  }, l);
-  const caja = (c: V, w: number, h: number, d: number, l: Luz = {}, peso = 1) => {
-    const [x0, x1, y0, y1, z0, z1] = [c[0] - w / 2, c[0] + w / 2, c[1] - h / 2, c[1] + h / 2, c[2] - d / 2, c[2] + d / 2];
-    [y0, y1].forEach((y) => { [z0, z1].forEach((z) => linea([x0, y, z], [x1, y, z], l, peso)); [x0, x1].forEach((x) => linea([x, y, z0], [x, y, z1], l, peso)); });
-    [x0, x1].forEach((x) => [z0, z1].forEach((z) => linea([x, y0, z], [x, y1, z], l, peso)));
-  };
-  const cerrar = (clave: (p: Punto) => number = (p) => p[0]): Nube => {
-    const total = piezas.reduce((s, p) => s + p.peso, 0);
-    const puntos: Punto[] = [];
-    let van = 0;
-    piezas.forEach((p) => {
-      van += p.peso;
-      while (puntos.length < Math.round((van / total) * n)) puntos.push(p.punto());
-    });
-    while (puntos.length < n) puntos.push(piezas[0].punto());
-    return nube(puntos, clave);
-  };
-  return { mas, linea, bola, aro, caja, cerrar };
-}
-
-type Hacer = (n: number, azar: Azar) => Nube;
+const { PI, cos, sin, sqrt, exp, hypot } = Math;
 
 /** Una estrella masiva al final de su vida: capas de cebolla y un núcleo de hierro. */
 const estrella: Hacer = (n, azar) => {
@@ -337,8 +291,73 @@ const aros: Hacer = (n, azar) => {
   return o.cerrar();
 };
 
+/** La tasa de cinco bancos centrales, mes por mes desde 2005: Brasil atrás y Perú adelante. */
+const tasas: Hacer = (n, azar) => {
+  const o = obra(n, azar);
+  const alto = (tasa: number) => -1.12 + tasa * 0.112;
+  (['BR', 'CO', 'MX', 'CL', 'PE'] as const).forEach((pais, fila) => {
+    const serie = TASA[pais], z = -0.92 + fila * 0.46;
+    const x = (k: number) => -1.62 + (k / (serie.length - 1)) * 3.24;
+    for (let k = 0; k < serie.length - 1; k += 3) {
+      const j = Math.min(k + 3, serie.length - 1), [a, b] = [alto(serie[k]), alto(serie[j])];
+      const tono = serie[k] >= 9 ? FUEGO : serie[k] >= 5 ? VERDE : AZUL;
+      o.linea([x(k), a, z], [x(j), b, z], { tono, brillo: 1, tam: 0.95 }, 1.5);
+      o.mas((j - k) * 0.0125 * ((a + b) / 2 + 1.12) * 2.6, () => { const u = azar(); return [x(k + (j - k) * u), -1.12 + azar() * (a + (b - a) * u + 1.12), z]; }, { tono, brillo: 0.75, tam: 0.62 });
+    }
+    o.linea([-1.62, -1.12, z], [1.62, -1.12, z], { tono: AZUL, brillo: 0.7, tam: 0.7 }, 0.4);
+    o.bola([1.62, alto(serie[serie.length - 1]), z], 0.05, { tono: BLANCO, brillo: 1, tipo: 4, extra: () => fila * 0.2 }, 0.14, true);
+  });
+  return o.cerrar();
+};
+
+/** Siete personas sobre lo que ganan; la rejilla es el salario mínimo, y no todas la alcanzan. */
+const salario: Hacer = (n, azar) => {
+  const o = obra(n, azar);
+  const PISO = -1.2, MINIMO = -0.52;
+  [0.16, 0.32, 0.48, 0.68, 0.84, 1.16, 1.72].forEach((gana, i) => {
+    const x = -1.5 + i * 0.5, tono = PISO + gana < MINIMO ? FUEGO : i === 3 ? BLANCO : VERDE;
+    for (let y = 0.04; y <= gana + 0.001; y += 0.08) {
+      o.aro([x, PISO + y, 0], 0.18, 'y', { tono, brillo: 0.95, tam: 0.7 }, 0.42);
+      o.mas(0.16, () => { const a = azar() * TAU; return [x + 0.18 * cos(a), PISO + y - azar() * 0.05, 0.18 * sin(a)]; }, { tono, brillo: 0.4, tam: 0.6 });
+    }
+    const pies = PISO + gana;
+    o.mas(1.05, () => { const u = azar(), r = 0.13 * (1 - u) ** 0.7 + 0.035, a = azar() * TAU; return [x + r * cos(a), pies + 0.02 + u * 0.32, r * sin(a)]; }, { tono: AZUL, brillo: 0.85, tam: 0.7 });
+    o.bola([x, pies + 0.43, 0], 0.085, { tono: AZUL, brillo: 1, tam: 0.75 }, 0.55);
+  });
+  for (let k = 0; k <= 16; k++) o.linea([-1.75 + k * 0.21875, MINIMO, -0.55], [-1.75 + k * 0.21875, MINIMO, 0.55], { tono: BLANCO, brillo: 0.5, tam: 0.6 }, 0.4);
+  for (let k = 0; k <= 5; k++) o.linea([-1.75, MINIMO, -0.55 + k * 0.22], [1.75, MINIMO, -0.55 + k * 0.22], { tono: BLANCO, brillo: k % 5 ? 0.5 : 1, tam: k % 5 ? 0.6 : 0.8 }, k % 5 ? 0.4 : 0.7);
+  o.linea([-1.75, PISO, 0.3], [1.75, PISO, 0.3], { tono: AZUL, brillo: 0.6, tam: 0.6 }, 0.4);
+  return o.cerrar();
+};
+
+/** Tres engranajes que encajan: el mismo giro, repartido mejor, rinde más. */
+const engranajes: Hacer = (n, azar) => {
+  const o = obra(n, azar);
+  const M = 0.1;                                   // cuánto mide cada diente: el radio es M por la mitad de los dientes
+  const dientes = [16, 12, 8], haciaB = 0.35, haciaC = -PI / 3;
+  // el giro inicial con el que el diente de uno cae en el hueco del otro
+  const vuelta = (v: number) => v - Math.floor(v);
+  const giroB = haciaB + PI - TAU / 24;
+  const giroC = haciaC + PI - (0.5 - vuelta((haciaC - giroB) / (TAU / 12))) * (TAU / 8);
+  [haciaB, giroB, giroC].forEach((giro, i) => {
+    const N = dientes[i], medio = (M * N) / 2, tono = [AZUL, VERDE, FUEGO][i];
+    // el borde: sube al diente y baja al hueco
+    const borde = (a: number) => medio + M * 0.95 * Math.max(-1, Math.min(1, 2.4 * cos(N * a)));
+    const poner = (a: number, r: number, hondo: number): V => [a + giro, r, i + hondo * 0.2];
+    [-1, 1].forEach((cara) => {
+      o.mas(medio * 5.2, () => { const a = azar() * TAU; return poner(a, borde(a), cara); }, { tipo: 9, tono, brillo: 1, tam: 0.85 });
+      o.mas(medio * medio * 5, () => { const a = azar() * TAU, r0 = medio * 0.42; return poner(a, sqrt(r0 * r0 + azar() * ((medio - M) ** 2 - r0 * r0)), cara); }, { tipo: 9, tono, brillo: 0.4, tam: 0.6 });
+      o.mas(medio * 1.5, () => poner(azar() * TAU, medio * 0.36, cara), { tipo: 9, tono: BLANCO, brillo: 0.85, tam: 0.75 });
+    });
+    o.mas(medio * 3.6, () => { const a = azar() * TAU; return poner(a, borde(a), azar() * 2 - 1); }, { tipo: 9, tono, brillo: 0.6, tam: 0.65 });
+    // los brazos, para que se note que gira
+    for (let k = 0; k < 4; k++) o.mas(medio * 0.8, () => poner((k / 4) * TAU + (azar() - 0.5) * 0.12, medio * (0.36 + azar() * 0.5), azar() < 0.5 ? -1 : 1), { tipo: 9, tono: BLANCO, brillo: 0.8, tam: 0.75 });
+  });
+  return o.cerrar();
+};
+
 export const FIGURAS: Record<FiguraNota, Hacer> = {
-  estrella, horno, balanza, tubo, matriz, banda, cristal, campana, telefonos, galton, silicatos, aros,
+  estrella, horno, balanza, tubo, matriz, banda, cristal, campana, telefonos, galton, silicatos, aros, tasas, salario, engranajes,
 };
 
 /** De dónde salen al abrir la página: polvo repartido en una esfera grande. */

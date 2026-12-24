@@ -40,7 +40,7 @@ const T = {
   es: {
     notas: 'Notas técnicas',
     publicaciones: 'Publicaciones',
-    notasIntro: 'Artículos sobre los temas con los que trabajo: metalurgia, inspección, estadística y software. Las figuras se mueven, los ejercicios traen su respuesta y cada dato lleva su fuente.',
+    notasIntro: 'Artículos sobre los temas con los que trabajo (metalurgia, inspección, estadística y software) y sobre la economía de América Latina. Las figuras se mueven, los ejercicios traen su respuesta y cada dato lleva su fuente.',
     pubIntro: 'Artículos, ponencias y trabajos de investigación.',
     vacioTitulo: 'Aquí irán mis artículos de investigación',
     vacioTexto: 'Estoy cursando la Maestría en Informática en el Instituto Politécnico Nacional (2026 a 2028). Las publicaciones, ponencias y preprints se irán agregando aquí a medida que salgan.',
@@ -51,7 +51,7 @@ const T = {
   en: {
     notas: 'Technical notes',
     publicaciones: 'Publications',
-    notasIntro: 'Articles on the topics I work with: metallurgy, inspection, statistics and software. The figures move, the exercises come with answers and every fact has its source.',
+    notasIntro: 'Articles on the topics I work with (metallurgy, inspection, statistics and software) and on the economy of Latin America. The figures move, the exercises come with answers and every fact has its source.',
     pubIntro: 'Articles, conference papers and research work.',
     vacioTitulo: 'My research articles will go here',
     vacioTexto: 'I am studying the Master in Informatics at the Instituto Politécnico Nacional (2026 to 2028). Publications, conference papers and preprints will be added here as they come out.',

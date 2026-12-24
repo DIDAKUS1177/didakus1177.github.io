@@ -21,6 +21,7 @@ export const TEMAS = {
   datos: { es: 'Estadística y datos', en: 'Statistics and data' },
   software: { es: 'Software', en: 'Software' },
   gestion: { es: 'Calidad y gestión', en: 'Quality and management' },
+  economia: { es: 'Economía', en: 'Economics' },
 };
 export type Tema = keyof typeof TEMAS;
 
@@ -175,6 +176,42 @@ export const NOTAS: Nota[] = [
       resumen: 'How ISO 9001, 14001 and 45001 are combined into a single system, what they share and what it takes for it to work instead of turning into paperwork.',
     },
     archivo: 'gestion', traer: () => import('./articulos/gestion'),
+  },
+  {
+    id: 'tasas-de-interes', figura: 'tasas', tema: 'economia', minutos: 9,
+    es: {
+      titulo: 'El precio del dinero: las tasas de interés en América Latina',
+      resumen: 'La tasa que fija un banco central dura un día y termina en la cuota de una hipoteca. Cómo llega hasta ahí, cuánto tarda, qué queda al descontar la inflación y por qué en América Latina suele costar más.',
+    },
+    en: {
+      titulo: 'The price of money: interest rates in Latin America',
+      resumen: 'The rate a central bank sets lasts one day and ends up in a mortgage payment. How it gets there, how long it takes, what is left after inflation and why it tends to cost more in Latin America.',
+    },
+    archivo: 'tasas', traer: () => import('./articulos/tasas'),
+  },
+  {
+    id: 'salario-minimo', figura: 'salario', tema: 'economia', minutos: 9,
+    es: {
+      titulo: 'Qué pasa cuando sube el salario mínimo',
+      resumen: 'Dos modelos dan respuestas opuestas y los estudios llevan treinta años midiendo cuál acierta. Qué dicen del empleo, los precios y los sueldos en América Latina, y a quién no le llega el alza.',
+    },
+    en: {
+      titulo: 'What happens when the minimum wage goes up',
+      resumen: 'Two models give opposite answers and studies have spent thirty years testing which one holds. What they say about jobs, prices and pay in Latin America, and who the raise does not reach.',
+    },
+    archivo: 'salario', traer: () => import('./articulos/salario'),
+  },
+  {
+    id: 'productividad', figura: 'engranajes', tema: 'economia', minutos: 9,
+    es: {
+      titulo: 'Cómo aumentar la productividad, del país a la planta',
+      resumen: 'En México se trabajan más horas que en Alemania y cada una produce menos de la tercera parte. De dónde sale la distancia, qué ha funcionado en experimentos con fábricas y por qué mejorar la estación equivocada no sube la salida.',
+    },
+    en: {
+      titulo: 'How to raise productivity, from the country to the factory floor',
+      resumen: 'Mexico works more hours than Germany and each one produces less than a third as much. Where the gap comes from, what has worked in factory experiments, and why improving the wrong station adds no output.',
+    },
+    archivo: 'productividad', traer: () => import('./articulos/productividad'),
   },
 ];
 
