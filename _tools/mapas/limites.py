@@ -1,10 +1,12 @@
-"""Límites municipales de Colombia y México, de la fuente oficial a la hoja plana del mapa.
+"""Los límites de los municipios de cada país, de la fuente oficial a la hoja plana del mapa.
 
 Colombia: Marco Geoestadístico Nacional 2025 del DANE.
 México: Marco Geoestadístico de diciembre de 2025 del INEGI, llevado a la división del censo de 2020, que
 es la de los indicadores: los nueve municipios creados después vuelven al que tenía sus localidades.
+España, Argentina y Estados Unidos: el limites.geojson que prepara su carpeta de fuentes/.
 
-Cada país queda en su proyección oficial, con el origen en su centro y en unidades de 100 kilómetros.
+Cada país queda en su proyección oficial, con el origen en su centro. Una unidad son 100 kilómetros en
+Colombia y en México; en los demás se escogió para que todos queden de un tamaño parecido en la página.
 """
 
 from __future__ import annotations
@@ -32,29 +34,41 @@ DEPARTAMENTOS = "05 08 11 13 15 17 18 19 20 23 25 27 41 44 47 50 52 54 63 66 68 
 
 PAISES = {
     # Origen Nacional del IGAC y cónica conforme de Lambert del INEGI
-    "co": {"epsg": 9377, "centro": (-73.2, 4.4), "url": DANE, "partes": DEPARTAMENTOS, "campo": "MPIO_CDPMP"},
-    "mx": {"epsg": 6372, "centro": (-102.4, 23.7), "url": INEGI, "partes": [f"{i:02}" for i in range(1, 33)], "campo": "cvegeo"},
+    "co": {"epsg": 9377, "centro": (-73.2, 4.4), "km": 100, "url": DANE, "partes": DEPARTAMENTOS, "campo": "MPIO_CDPMP"},
+    "mx": {"epsg": 6372, "centro": (-102.4, 23.7), "km": 100, "url": INEGI, "partes": [f"{i:02}" for i in range(1, 33)], "campo": "cvegeo"},
+    # UTM 30 en ETRS89, la faja central de POSGAR 2007 y la cónica de Albers del Census Bureau
+    "es": {"epsg": 25830, "centro": (-3.4, 40.1), "km": 50},
+    "ar": {"epsg": 5345, "centro": (-64.4, -38.4), "km": 175},
+    "us": {"epsg": 5070, "centro": (-96.0, 37.8), "km": 150},
 }
 DESPUES_DE_2020 = {"02007", "04013", "12082", "12083", "12084", "12085", "24059", "25019", "25020"}
 
 
 class Hoja:
-    """La hoja plana de un país: de grados a unidades de 100 km y al revés."""
+    """Una hoja plana: de grados a unidades del mapa y al revés."""
 
-    def __init__(self, pais: str):
-        datos = PAISES[pais]
-        self._ida = pyproj.Transformer.from_crs(4326, datos["epsg"], always_xy=True)
-        self.x0, self.y0 = self._ida.transform(*datos["centro"])
+    def __init__(self, crs, centro: tuple[float, float], km: float):
+        self._ida = pyproj.Transformer.from_crs(4326, crs, always_xy=True)
+        self.x0, self.y0 = self._ida.transform(*centro)
+        self.metros = km * 1000
 
     def plano(self, lon, lat):
         x, y = self._ida.transform(np.asarray(lon, float), np.asarray(lat, float))
-        return (x - self.x0) / 1e5, (y - self.y0) / 1e5
+        return (x - self.x0) / self.metros, (y - self.y0) / self.metros
 
     def grados(self, x, y):
-        return self._ida.transform(np.asarray(x) * 1e5 + self.x0, np.asarray(y) * 1e5 + self.y0, direction="INVERSE")
+        return self._ida.transform(np.asarray(x) * self.metros + self.x0, np.asarray(y) * self.metros + self.y0, direction="INVERSE")
 
     def proyectar(self, geometrias):
         return shapely.transform(geometrias, lambda p: np.column_stack(self.plano(p[:, 0], p[:, 1])))
+
+    def a_grados(self, geometrias):
+        return shapely.transform(geometrias, lambda p: np.column_stack(self.grados(p[:, 0], p[:, 1])))
+
+
+def hoja_de(pais: str) -> Hoja:
+    p = PAISES[pais]
+    return Hoja(p["epsg"], p["centro"], p["km"])
 
 
 def _bajar(pais: str) -> Path:
@@ -120,34 +134,45 @@ def _solo_poligonos(g):
     return shapely.union_all([p for p in shapely.get_parts(g) if p.geom_type in ("Polygon", "MultiPolygon")])
 
 
+def _recortes(pais: str) -> dict:
+    """Los polígonos de cada municipio, en grados."""
+    listo = DATOS / pais / "crudo/limites/limites.geojson"
+    archivos = [listo] if listo.exists() else sorted(_bajar(pais).glob("mun_*.json"))
+    campo = PAISES[pais].get("campo", "codigo")
+    municipios = {}
+    for archivo in archivos:
+        for f in json.loads(archivo.read_text(encoding="utf-8"))["features"]:
+            municipios[f["properties"][campo]] = _solo_poligonos(shapely.make_valid(shape(f["geometry"])))
+    return _volver_a_2020(municipios) if pais == "mx" else municipios
+
+
 def limites(pais: str) -> tuple[list[str], np.ndarray]:
     """Códigos y polígonos de los municipios, en la hoja plana y sin huecos ni traslapes entre vecinos."""
     guardado = DATOS / pais / "limites.pickle"
     if guardado.exists():
         return pickle.loads(guardado.read_bytes())
-    municipios = {}
-    for archivo in sorted(_bajar(pais).glob("mun_*.json")):
-        for f in json.loads(archivo.read_text(encoding="utf-8"))["features"]:
-            municipios[f["properties"][PAISES[pais]["campo"]]] = _solo_poligonos(shapely.make_valid(shape(f["geometry"])))
-    if pais == "mx":
-        municipios = _volver_a_2020(municipios)
+    municipios = _recortes(pais)
     codigos = sorted(municipios)
-    formas = Hoja(pais).proyectar(np.array([municipios[c] for c in codigos], dtype=object))
+    hoja = hoja_de(pais)
+    formas = hoja.proyectar(np.array([municipios[c] for c in codigos], dtype=object))
     # dos metros de holgura: los vecinos comparten vértices y después se pueden simplificar juntos
-    formas = shapely.coverage_clean(formas, snapping_distance=2e-5, gap_width=2e-4)
+    formas = shapely.coverage_clean(formas, snapping_distance=2 / hoja.metros, gap_width=20 / hoja.metros)
     formas = np.array([_solo_poligonos(g) for g in formas], dtype=object)
     guardado.write_bytes(pickle.dumps((codigos, formas)))
     return codigos, formas
 
 
 def areas(pais: str) -> dict[str, float]:
-    """Kilómetros cuadrados de cada municipio, medidos sobre el elipsoide y no sobre la hoja."""
+    """Kilómetros cuadrados de cada municipio: los de la fuente, si los trae, o medidos sobre el elipsoide."""
+    with (DATOS / pais / "municipios.csv").open(encoding="utf-8-sig") as f:
+        filas = list(csv.DictReader(f))
+    if filas[0].get("km2"):
+        return {f["codigo"]: float(f["km2"]) for f in filas}
     guardado = DATOS / pais / "areas.json"
     if not guardado.exists():
         codigos, formas = limites(pais)
-        hoja, tierra = Hoja(pais), pyproj.Geod(ellps="GRS80")
-        en_grados = shapely.transform(formas, lambda p: np.column_stack(hoja.grados(p[:, 0], p[:, 1])))
-        medidas = {c: abs(tierra.geometry_area_perimeter(shapely.orient_polygons(g))[0]) / 1e6 for c, g in zip(codigos, en_grados, strict=True)}
+        tierra = pyproj.Geod(ellps="GRS80")
+        medidas = {c: abs(tierra.geometry_area_perimeter(shapely.orient_polygons(g))[0]) / 1e6 for c, g in zip(codigos, hoja_de(pais).a_grados(formas), strict=True)}
         guardado.write_text(json.dumps(medidas), encoding="utf-8")
     return json.loads(guardado.read_text(encoding="utf-8"))
 
@@ -157,4 +182,5 @@ if __name__ == "__main__":
 
     for pais in sys.argv[1:] or PAISES:
         codigos, formas = limites(pais)
-        print(pais, len(codigos), "municipios,", int(shapely.get_num_coordinates(formas).sum()), "vértices,", round(float(shapely.area(formas).sum()) * 1e4), "km²", shapely.total_bounds(formas).round(2), "válido:", bool(shapely.coverage_is_valid(formas)))
+        km2 = float(shapely.area(formas).sum()) * PAISES[pais]["km"] ** 2
+        print(pais, len(codigos), "municipios,", int(shapely.get_num_coordinates(formas).sum()), "vértices,", round(km2), "km²", shapely.total_bounds(formas).round(2), "válido:", bool(shapely.coverage_is_valid(formas)))

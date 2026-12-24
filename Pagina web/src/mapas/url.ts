@@ -1,6 +1,6 @@
 // Lo que se está viendo queda escrito en la dirección, para poder compartirlo y volver con "atrás".
 import { lineaCercana } from '../contacto';
-import { CATALOGO } from './catalogo';
+import { PAISES } from './catalogo';
 import type { PaisId } from './datos';
 
 export type Estado = {
@@ -22,18 +22,29 @@ export type Estado = {
 
 export const INICIAL: Estado = { pais: 'co', i: 'poblacion', r: null, m: null, a: null, nivel: 'municipios', cifra: false, barras: false };
 
+const ESPANA = /^(Europe\/Madrid|Atlantic\/Canary|Africa\/Ceuta)$/;
+const ARGENTINA = /^America\/(Argentina\/\w+|Buenos_Aires|Catamarca|Cordoba|Jujuy|Mendoza|Rosario)$/;
+// Chrome llama a Indianápolis y a Louisville como antes, sin su estado
+const ESTADOS_UNIDOS = /^(US\/[\w-]+|Pacific\/Honolulu|America\/(New_York|Detroit|Indianapolis|Louisville|Chicago|Menominee|Denver|Boise|Phoenix|Los_Angeles|Anchorage|Juneau|Sitka|Metlakatla|Yakutat|Nome|Adak|(Indiana|Kentucky|North_Dakota)\/\w+))$/;
+
+/** El país que le queda más cerca a quien entra, según la hora de su equipo. */
+function paisCercano(): PaisId {
+  let zona = '';
+  try { zona = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { /* queda el de la línea más cercana */ }
+  return ESPANA.test(zona) ? 'es' : ARGENTINA.test(zona) ? 'ar' : ESTADOS_UNIDOS.test(zona) ? 'us' : lineaCercana().id;
+}
+
 export function leerUrl(): Estado {
   if (typeof window === 'undefined') return INICIAL;
   const q = new URLSearchParams(window.location.search);
   const pedido = q.get('pais');
-  // sin país en la dirección, el que le quede más cerca a quien visita
-  const pais: PaisId = pedido === 'co' || pedido === 'mx' ? pedido : lineaCercana().id;
+  const pais = pedido && Object.hasOwn(PAISES, pedido) ? pedido as PaisId : paisCercano();
   const i = q.get('i');
   const codigo = (clave: string, largo: number) => { const v = q.get(clave); return v && new RegExp(`^\\d{${largo}}$`).test(v) ? v : null; };
   const m = codigo('m', 5);
   return {
     pais,
-    i: CATALOGO[pais].some((x) => x.id === i) ? i! : INICIAL.i,
+    i: PAISES[pais].indicadores.some((x) => x.id === i) ? i! : INICIAL.i,
     r: m ? m.slice(0, 2) : codigo('r', 2),
     m,
     a: codigo('a', 4) ? +q.get('a')! : null,

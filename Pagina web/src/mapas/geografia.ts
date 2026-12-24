@@ -1,6 +1,7 @@
 // Del archivo a la escena: los puntos del relieve, de qué municipio es cada uno y los límites.
-// Las distancias van en unidades de 100 kilómetros; el norte es hacia -z. Los archivos los escribe
-// _tools/mapas/territorio.py.
+// Cada país trae su escala, para que todos queden de un tamaño parecido; el norte es hacia -z. Los
+// archivos los escribe _tools/mapas/territorio.py.
+import type { Idioma } from '../rutas';
 
 /** Una rejilla en panal: cada fila impar va corrida media celda. */
 export type Puntos = {
@@ -18,15 +19,38 @@ export type Puntos = {
 };
 /** Cada límite una vez: los dos vecinos (-1 es el mar u otra región) y la línea en saltos enteros. */
 export type Limites = { escala: number; arcos: number[][] };
-/** Sus municipios son los que van de `desde` a `hasta`, sin incluir el último. */
-export type Region = { codigo: string; nombre: string; desde: number; hasta: number };
+/** Sus municipios son los que van de `desde` a `hasta`, sin incluir el último. `en` es el nombre en inglés,
+ *  si cambia; `otro`, el que tuvo en castellano, y `grupo`, la comunidad autónoma de las provincias de España. */
+export type Region = { codigo: string; nombre: string; en?: string; otro?: string; grupo?: string; grupoEn?: string; desde: number; hasta: number };
 export type Territorio = {
+  /** Kilómetros por unidad del mapa y cuántas veces se exagera la altura al ver el país entero. */
+  km: number;
+  veces: number;
   puntos: Puntos;
   limites: Limites;
-  recuadro: [number, number, number, number] | null;
-  municipios: { codigo: string[]; nombre: string[]; x: number[]; z: number[] };
+  /** Las cajas de lo que va fuera de su sitio, como Canarias o Alaska: oeste, sur, este y norte. */
+  recuadros: [number, number, number, number][];
+  /** `en` trae los pocos nombres que cambian en inglés, por su número. `otros`, con qué más se busca cada uno:
+   *  su ciudad o el nombre que tuvo antes, separados por una barra. */
+  municipios: { codigo: string[]; nombre: string[]; en?: Record<number, string>; otros?: string[]; x: number[]; z: number[] };
   regiones: Region[];
 };
+/** El mismo territorio con los nombres en el idioma de la página. */
+export function enIdioma(t: Territorio, lang: Idioma): Territorio {
+  const { en } = t.municipios;
+  if (lang === 'es' || (!en && t.regiones.every((r) => !r.en && !r.grupoEn))) return t;
+  return {
+    ...t,
+    municipios: { ...t.municipios, nombre: en ? t.municipios.nombre.map((n, i) => en[i] ?? n) : t.municipios.nombre },
+    regiones: t.regiones.map((r) => ({ ...r, nombre: r.en ?? r.nombre, grupo: r.grupoEn ?? r.grupo })),
+  };
+}
+/** Los nombres de los municipios, con su región cuando en el país hay otro que se llama igual: "Capital, Salta". */
+export function sinRepetir({ municipios: { nombre }, regiones }: Territorio): string[] {
+  const veces = new Map<string, number>();
+  nombre.forEach((n) => veces.set(n, (veces.get(n) ?? 0) + 1));
+  return regiones.flatMap((r) => nombre.slice(r.desde, r.hasta).map((n) => (veces.get(n)! > 1 ? `${n}, ${r.nombre}` : n)));
+}
 /** Una región con sus propios puntos. Sus municipios se cuentan desde el primero de ella. */
 export type Detalle = { puntos: Puntos; limites: Limites };
 

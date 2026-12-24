@@ -2,7 +2,11 @@
 // Los escriben los programas de _tools/mapas.
 import type { Detalle, Territorio } from './geografia';
 
-export type PaisId = 'co' | 'mx';
+export type PaisId = 'co' | 'mx' | 'es' | 'ar' | 'us';
+/** El año en curso, el mismo de _tools/mapas/indicadores.py. Lo que venga después son proyecciones. */
+export const HOY = 2026;
+/** Sube cuando los programas escriben los archivos de otra forma, para no leer uno guardado de antes. */
+const VERSION = 2;
 
 /** Un indicador en sus años publicados. Los municipios van en el orden de base.json. */
 export type Serie = {
@@ -24,7 +28,7 @@ const pedidos = new Map<string, Promise<unknown>>();
 function traer<T>(ruta: string): Promise<T> {
   const ya = pedidos.get(ruta) as Promise<T> | undefined;
   if (ya) return ya;
-  const nuevo = fetch(`/datos/mapas/${ruta}.json`).then((r) => {
+  const nuevo = fetch(`/datos/mapas/${ruta}.json?v=${VERSION}`).then((r) => {
     if (!r.ok || !r.headers.get('content-type')?.includes('json')) throw new Error(`${ruta}: ${r.status}`);
     return r.json() as Promise<T>;
   });

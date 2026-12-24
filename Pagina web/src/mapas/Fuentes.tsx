@@ -2,7 +2,7 @@
 import { Download } from 'lucide-react';
 import { cifra } from '../cifra';
 import type { Idioma } from '../rutas';
-import { CATALOGO, METODO, PAISES, TEMAS, type Indicador } from './catalogo';
+import { PAISES, TEMAS, type Indicador } from './catalogo';
 import { valoresDe, type PaisId, type Serie, type Ultimos } from './datos';
 import { acento } from './escala';
 import type { Territorio } from './geografia';
@@ -10,16 +10,19 @@ import type { Territorio } from './geografia';
 /** En qué viene la cifra, para la tabla que se descarga. */
 function medida(x: Indicador, pesos: number | undefined, lang: Idioma): string {
   const es = lang === 'es';
-  const persona = x.id === 'ingreso' ? (es ? 'al mes por persona' : 'per person per month') : es ? 'por habitante' : 'per person';
+  const persona = x.por?.[lang] ?? (es ? 'por habitante' : 'per person');
+  const de = pesos ? (es ? `de ${pesos} ` : `${pesos} `) : '';
   return {
     personas: es ? 'personas' : 'people',
     pct: '%',
-    cada100: es ? 'conexiones por cada 100 habitantes' : 'connections per 100 residents',
+    cada100: x.por?.[lang] ?? (es ? 'conexiones por cada 100 habitantes' : 'connections per 100 residents'),
     km2: es ? 'habitantes por km²' : 'people per km²',
     anios: es ? 'años' : 'years',
-    mxn: es ? `pesos mexicanos de ${pesos} ${persona}` : `${pesos} Mexican pesos ${persona}`,
-    cop: es ? `pesos colombianos de ${pesos} ${persona}` : `${pesos} Colombian pesos ${persona}`,
-    usd: es ? `dólares ${persona}` : `US dollars ${persona}`,
+    mxn: es ? `pesos mexicanos ${de}${persona}` : `${de}Mexican pesos ${persona}`,
+    cop: es ? `pesos colombianos ${de}${persona}` : `${de}Colombian pesos ${persona}`,
+    ars: es ? `pesos argentinos ${de}${persona}` : `${de}Argentine pesos ${persona}`,
+    eur: es ? `euros ${de}${persona}` : `${de}euros ${persona}`,
+    usd: es ? `dólares ${de}${persona}` : `${de}US dollars ${persona}`,
   }[x.unidad];
 }
 
@@ -31,10 +34,10 @@ function descargar(pais: PaisId, territorio: Territorio, indicador: Indicador, s
   const celda = (s: string) => (/[",]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s);
   const es = lang === 'es';
   const unidad = celda(medida(indicador, serie.pesos, lang));
-  // los nombres de los municipios de Colombia salen de datos.gov.co, que pide compartir igual
-  const fuente = celda(`${es ? 'Elaboración propia con datos de' : 'Compiled from'} ${indicador.fuente[lang]}. ${indicador.url}${pais === 'co' ? ` (${PAISES.co.licencia.nombre})` : ''}`);
+  const { licencia, region: nombres, unidad: lugar } = PAISES[pais];
+  const fuente = celda(`${es ? 'Elaboración propia con datos de' : 'Compiled from'} ${indicador.fuente[lang]}. ${indicador.url}${licencia.enLaTabla ? ` (${licencia.nombre}, ${licencia.url})` : ''}`);
   const filas = [
-    [es ? 'codigo' : 'code', es ? 'municipio' : 'municipality', PAISES[pais].region[lang], ...serie.anios, es ? 'unidad' : 'unit', es ? 'fuente' : 'source'].join(','),
+    [es ? 'codigo' : 'code', lugar[lang][0], nombres[lang][0], ...serie.anios, es ? 'unidad' : 'unit', es ? 'fuente' : 'source'].join(','),
     ...municipios.codigo.map((c, i) => [c, celda(municipios.nombre[i]), celda(region[i]), ...anios.map((v) => (Number.isFinite(v[i]) ? +v[i].toPrecision(7) : '')), unidad, fuente].join(',')),
   ];
   // la marca del principio es para que Excel lea bien las tildes
@@ -64,7 +67,7 @@ export function Fuentes({ lang, pais, territorio, indicador, serie, ultimos }: {
         </button>
       </div>
       <ul className="mt-6 border-t border-white/15">
-        {CATALOGO[pais].map((x) => {
+        {p.indicadores.map((x) => {
           const u = ultimos?.[x.id];
           const total = u?.v.length ?? 0;
           const con = u?.v.filter((v) => v !== null).length ?? 0;
@@ -77,8 +80,8 @@ export function Fuentes({ lang, pais, territorio, indicador, serie, ultimos }: {
                 {u && (
                   <p className="mt-1 pl-[1.125rem] text-sm tabular-nums text-gray-400">
                     {u.desde === u.hasta ? u.anio : `${u.desde} ${es ? 'a' : 'to'} ${u.hasta}`}
-                    {con < total && <span className="block">{es ? `${cifra(con, 0, lang)} de ${cifra(total, 0, lang)} municipios en ${u.anio}` : `${cifra(con, 0, lang)} of ${cifra(total, 0, lang)} municipalities in ${u.anio}`}</span>}
-                    {u.fuera && <span className="block">{es ? `${cifra(u.fuera, 0, lang)} cifras apartadas` : `${cifra(u.fuera, 0, lang)} figures set aside`}</span>}
+                    {con < total && <span className="block">{cifra(con, 0, lang)} {es ? 'de' : 'of'} {cifra(total, 0, lang)} {p.unidad[lang][1]} {es ? 'en' : 'in'} {u.anio}</span>}
+                    {u.fuera && <span className="block">{cifra(u.fuera, 0, lang)} {es ? (u.fuera > 1 ? 'cifras apartadas' : 'cifra apartada') : `${u.fuera > 1 ? 'figures' : 'figure'} set aside`}</span>}
                   </p>
                 )}
               </div>
@@ -92,7 +95,7 @@ export function Fuentes({ lang, pais, territorio, indicador, serie, ultimos }: {
       </ul>
       <h3 className="mt-10 text-xl font-semibold text-white">{es ? 'Cómo está hecho el mapa' : 'How the map is made'}</h3>
       <div className="mt-3 grid gap-x-10 gap-y-3 text-[15px] leading-relaxed text-gray-300 md:grid-cols-2">
-        {METODO[pais].map((t) => <p key={t.es}>{t[lang]}</p>)}
+        {p.metodo.map((t) => <p key={t.es}>{t[lang]}</p>)}
       </div>
       <p className="mt-6 text-sm leading-relaxed text-gray-400">
         {es ? 'Límites: ' : 'Boundaries: '}
@@ -100,8 +103,7 @@ export function Fuentes({ lang, pais, territorio, indicador, serie, ultimos }: {
         {es ? 'Relieve: ' : 'Terrain: '}
         <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noreferrer" className="underline underline-offset-4 hover:text-white">Terrain Tiles</a>
         {es ? ', con datos de elevación ' : ', with elevation data from '}
-        {pais === 'mx' && (es ? 'del INEGI (Relieve continental, 2016), ' : 'INEGI (Continental relief, 2016), ')}
-        {es ? 'del U.S. Geological Survey (SRTM y GMTED2010) y de la NOAA (ETOPO1).' : 'the U.S. Geological Survey (SRTM and GMTED2010) and NOAA (ETOPO1).'}{' '}
+        {p.relieve[lang]}.{' '}
         {p.licencia[lang]} <a href={p.licencia.url} target="_blank" rel="noreferrer" className="whitespace-nowrap underline underline-offset-4 hover:text-white">{p.licencia.nombre}</a>.
       </p>
     </section>

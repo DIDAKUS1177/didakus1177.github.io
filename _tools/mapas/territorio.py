@@ -1,14 +1,15 @@
 """Del mapa oficial a los puntos que se ven en la página.
 
-    python territorio.py co mx
+    python territorio.py co mx es ar us
 
 Por cada país escribe en public/datos/mapas/<país>:
 
   base.json      el país en puntos, los municipios, las regiones y los límites entre ellas
-  r/<código>.json   un departamento o estado, con puntos mucho más juntos y sus límites municipales
+  r/<código>.json   una región (departamento, estado o provincia), con puntos mucho más juntos y sus límites
+                 municipales
 
 Un punto es una celda de una rejilla en panal. De cada una se guarda la altura del terreno y de qué
-municipio es. Las distancias van en unidades de 100 kilómetros; el norte es hacia -z.
+municipio es. Las distancias van en las unidades de la hoja de cada país (limites.py); el norte es hacia -z.
 """
 
 from __future__ import annotations
@@ -23,13 +24,14 @@ from pathlib import Path
 
 import numpy as np
 import shapely
-from shapely import affinity
 
-from limites import DATOS, Hoja, limites
+from limites import DATOS, PAISES, Hoja, hoja_de, limites
+from nombres import REGIONES, otros_nombres
 from relieve import alturas
 
 SALIDA = Path(__file__).resolve().parents[2] / "Pagina web/public/datos/mapas"
-PASO = {"co": 0.08, "mx": 0.09}  # ocho y nueve kilómetros
+PASO = {"co": 0.08, "mx": 0.09, "es": 0.076, "ar": 0.058, "us": 0.11}  # entre cuatro y dieciséis kilómetros
+VECES = {"co": 17, "mx": 17, "es": 14, "ar": 25, "us": 30}  # cuánto se exagera la altura en el mapa del país
 PUNTOS_POR_REGION = 24_000
 RAIZ3_2 = math.sqrt(3) / 2
 
@@ -74,43 +76,59 @@ def municipios_de(pais: str) -> list[dict]:
     with (DATOS / pais / "municipios.csv").open(encoding="utf-8-sig") as f:
         lista = sorted(csv.DictReader(f), key=lambda m: m["codigo"])
     for m in lista:
-        m["region_nombre"] = CORTOS[pais].get(m["region"], m["region_nombre"])
-        if pais == "mx":  # los códigos de los dos países se repiten
+        m["region_nombre"] = CORTOS.get(pais, {}).get(m["region"], m["region_nombre"])
+        if pais == "mx":  # los códigos de un país se repiten en los demás
             m["nombre"] = MUNICIPIOS.get(m["codigo"], m["nombre"])
     return lista
 
 
-# ── Las islas que quedan lejos ──────────────────────────────────────────────
-# San Andrés y Providencia van en un recuadro junto a la costa, como en los mapas oficiales, y ampliadas:
-# a la escala del país serían un punto. La función de aquí las mueve; las demás cosas pasan igual.
-ISLAS = {"88001": (-7.15, 7.35), "88564": (-6.35, 8.15)}
-AMPLIA = 5.0
-RECUADRO = (-7.75, 6.75, -5.85, 8.75)
+# ── Lo que va en un recuadro ────────────────────────────────────────────────
+# Las islas y los estados que quedan lejos se dibujan aparte, como en los mapas oficiales. De cada grupo: con
+# qué empieza su código, cuánto se amplía y en qué punto de la hoja cae su centro. San Andrés y Providencia van
+# ampliadas porque a la escala del país serían un punto. Las que la proyección del país deformaría llevan la
+# suya, con su centro. `cerca` deja por fuera los islotes a más de esa distancia de la isla mayor: los cayos de
+# San Andrés y las islas de sotavento de Hawái.
+APARTE = {
+    "co": [
+        {"de": "88001", "amplia": 5.0, "en": (-7.15, 7.35), "cerca": 0.05},
+        {"de": "88564", "amplia": 5.0, "en": (-6.35, 8.15), "cerca": 0.05},
+    ],
+    "es": [{"de": ("35", "38"), "amplia": 1.0, "en": (8.55, -9.05), "hoja": (4083, (-15.8, 28.5))}],
+    "us": [
+        {"de": "02", "amplia": 0.28, "en": (-11.24, -7.42), "hoja": (3338, (-159.0, 61.5))},
+        {"de": "15", "amplia": 1.0, "en": (-4.8, -9.6), "hoja": ("ESRI:102007", (-157.4, 20.6)), "cerca": 1.0},
+    ],
+}
+RECUADROS = {"co": [(-7.75, 6.75, -5.85, 8.75)], "es": [(3.6, -11.4, 13.5, -6.75)], "us": [(-15.05, -9.5, -7.7, -5.1), (-7.4, -11.2, -2.65, -8.05)]}
 
 
-def mover_islas(codigos: list[str], formas: np.ndarray) -> dict[str, tuple[float, float]]:
-    """Cambia de sitio las islas en `formas` y devuelve de dónde salió cada una."""
-    salio = {}
-    for codigo, (x, y) in ISLAS.items():
-        i = codigos.index(codigo)
-        mayor = max(shapely.get_parts(formas[i]), key=lambda p: p.area)
-        cx, cy = mayor.centroid.x, mayor.centroid.y
-        # los cayos quedan a cien kilómetros o más: no caben en el recuadro
-        cerca = shapely.multipolygons([p for p in shapely.get_parts(formas[i]) if p.distance(mayor) < 0.05])
-        formas[i] = affinity.translate(affinity.scale(cerca, AMPLIA, AMPLIA, origin=(cx, cy)), x - cx, y - cy)
-        salio[codigo] = (cx, cy)
-    return salio
+def apartar(pais: str, hoja: Hoja, codigos: list[str], formas: np.ndarray) -> list[dict]:
+    """Pasa a su recuadro lo que va aparte, en `formas`. Devuelve quiénes son y cómo volver a su sitio."""
+    grupos = []
+    for g in APARTE.get(pais, []):
+        suyos = np.array([c.startswith(g["de"]) for c in codigos])
+        propia, centro = hoja, np.zeros(2)
+        if "hoja" in g:
+            propia = Hoja(*g["hoja"], PAISES[pais]["km"])
+            formas[suyos] = propia.proyectar(hoja.a_grados(formas[suyos]))
+        if "cerca" in g:
+            for i in np.flatnonzero(suyos):
+                partes = shapely.get_parts(formas[i])
+                mayor = max(partes, key=lambda p: p.area)
+                formas[i] = shapely.multipolygons([p for p in partes if p.distance(mayor) < g["cerca"]])
+                if propia is hoja:
+                    centro = np.array([mayor.centroid.x, mayor.centroid.y])
+        grupos.append({"suyos": suyos, "hoja": propia, "centro": centro, "amplia": g["amplia"], "en": np.array(g["en"])})
+        formas[suyos] = shapely.transform(formas[suyos], lambda p, g=grupos[-1]: (p - g["centro"]) * g["amplia"] + g["en"])
+    return grupos
 
 
 def sin_islotes_lejanos(pais: str, codigos: list[str], formas: np.ndarray) -> None:
     """Quita del dibujo los islotes a más de 150 km de la costa: Revillagigedo y Malpelo."""
-    if pais == "co":
-        grande = shapely.union_all(formas[[i for i, c in enumerate(codigos) if not c.startswith("88")]])
-    else:
-        grande = shapely.union_all(formas)
-    tierra = max(shapely.get_parts(grande), key=lambda p: p.area).simplify(0.05)
+    aparte = np.array([c.startswith("88") for c in codigos]) if pais == "co" else np.zeros(len(codigos), bool)
+    tierra = max(shapely.get_parts(shapely.union_all(formas[~aparte])), key=lambda p: p.area).simplify(0.05)
     for i, g in enumerate(formas):
-        if codigos[i] in ISLAS or g.geom_type == "Polygon":
+        if aparte[i] or g.geom_type == "Polygon":
             continue
         cerca = [p for p in shapely.get_parts(g) if p.distance(tierra) < 1.5]
         if len(cerca) < len(shapely.get_parts(g)):
@@ -133,13 +151,22 @@ def rejilla(formas: np.ndarray, paso: float):
     return {"oeste": oeste, "norte": norte, "paso": paso, "columnas": columnas, "filas": filas}, x, y, de
 
 
-def que_ninguno_falte(de: np.ndarray, x: np.ndarray, y: np.ndarray, centros: np.ndarray, faltan: list[int]) -> int:
-    """Un municipio más pequeño que una celda se queda con el punto más cercano, si a su dueño le sobran."""
+def que_ninguno_falte(de: np.ndarray, x: np.ndarray, y: np.ndarray, centros: np.ndarray, faltan: list[int], paso: float) -> int:
+    """Un municipio más pequeño que una celda se queda con el punto más cercano, si a su dueño le sobran.
+
+    El que está solo en el mar, como Melilla, estrena uno en su sitio."""
     cuantos = np.bincount(de[de >= 0], minlength=len(centros))
     dentro = np.flatnonzero(de >= 0)
     sin = 0
     for i in faltan:
-        orden = dentro[np.argsort((x[dentro] - centros[i, 0]) ** 2 + (y[dentro] - centros[i, 1]) ** 2)[:40]]
+        lejos = np.hypot(x - centros[i, 0], y - centros[i, 1])
+        if lejos[dentro].min() > paso * 1.2:
+            suya = lejos.argmin()
+            de[suya] = i
+            cuantos[i] += 1
+            dentro = np.append(dentro, suya)
+            continue
+        orden = dentro[np.argsort(lejos[dentro])[:40]]
         libre = next((p for p in orden if cuantos[de[p]] > 1), None)
         if libre is None:
             sin += 1
@@ -222,76 +249,79 @@ def guardar(ruta: Path, datos: dict) -> int:
 
 
 def pais(cual: str) -> None:
-    hoja = Hoja(cual)
+    hoja = hoja_de(cual)
     codigos, formas = limites(cual)
     lista = municipios_de(cual)
     assert codigos == [m["codigo"] for m in lista], "los límites y los datos no traen los mismos municipios"
-    sin_islotes_lejanos(cual, codigos, formas)
-    salio = mover_islas(codigos, formas) if cual == "co" else {}
-
-    def a_grados(x, y, de):
-        """Vuelve a longitud y latitud, deshaciendo el recuadro de las islas."""
-        x, y = x.copy(), y.copy()
-        for codigo, (cx, cy) in salio.items():
-            suyos = de == codigos.index(codigo)
-            ix, iy = ISLAS[codigo]
-            x[suyos] = (x[suyos] - ix) / AMPLIA + cx
-            y[suyos] = (y[suyos] - iy) / AMPLIA + cy
-        return hoja.grados(x, y)
+    if cual in ("co", "mx"):
+        sin_islotes_lejanos(cual, codigos, formas)
+    aparte = apartar(cual, hoja, codigos, formas)
+    en_hoja = ~np.any([g["suyos"] for g in aparte], axis=0) if aparte else np.ones(len(codigos), bool)
 
     def con_altura(marco, x, y, de):
-        """La altura media de cada celda, con siete muestras."""
+        """La altura media de cada celda, con siete muestras tomadas en su sitio de verdad."""
         metros = np.zeros(x.size)
-        dentro = np.flatnonzero(de >= 0)
-        # las islas ampliadas se muestrean con su tamaño de verdad
-        for grupo, achica in ((dentro[~np.isin(de[dentro], [codigos.index(c) for c in salio])], 1.0),
-                              (dentro[np.isin(de[dentro], [codigos.index(c) for c in salio])], AMPLIA)):
+        paso, dentro = marco["paso"], np.flatnonzero(de >= 0)
+        for g in [None, *aparte]:
+            grupo = dentro[(en_hoja if g is None else g["suyos"])[de[dentro]]]
             if not grupo.size:
                 continue
             suma = np.zeros(grupo.size)
-            for g in [None, *range(6)]:
-                r = 0 if g is None else marco["paso"] / 3
-                dx, dy = (0, 0) if g is None else (r * math.cos(g * math.pi / 3), r * math.sin(g * math.pi / 3))
-                lon, lat = a_grados(x[grupo] + dx, y[grupo] + dy, de[grupo])
-                suma += np.maximum(0, alturas(lon, lat, marco["paso"] * 1e5 / achica * 0.7))
+            for giro in [None, *range(6)]:
+                r = 0 if giro is None else paso / 3
+                px = x[grupo] + (0 if giro is None else r * math.cos(giro * math.pi / 3))
+                py = y[grupo] + (0 if giro is None else r * math.sin(giro * math.pi / 3))
+                if g:
+                    px, py = (px - g["en"][0]) / g["amplia"] + g["centro"][0], (py - g["en"][1]) / g["amplia"] + g["centro"][1]
+                lon, lat = (g["hoja"] if g else hoja).grados(px, py)
+                suma += np.maximum(0, alturas(lon, lat, paso * hoja.metros / (g["amplia"] if g else 1) * 0.7))
             metros[grupo] = suma / 7
         return metros
 
     lon, lat = np.array([float(m["lon"]) for m in lista]), np.array([float(m["lat"]) for m in lista])
     cx, cy = hoja.plano(lon, lat)
-    for codigo, (ox, oy) in salio.items():
-        i = codigos.index(codigo)
-        cx[i], cy[i] = (cx[i] - ox) * AMPLIA + ISLAS[codigo][0], (cy[i] - oy) * AMPLIA + ISLAS[codigo][1]
+    for g in aparte:
+        gx, gy = g["hoja"].plano(lon[g["suyos"]], lat[g["suyos"]])
+        cx[g["suyos"]] = (gx - g["centro"][0]) * g["amplia"] + g["en"][0]
+        cy[g["suyos"]] = (gy - g["centro"][1]) * g["amplia"] + g["en"][1]
     centros = np.column_stack([cx, cy])
 
-    regiones = sorted({(m["region"], m["region_nombre"]) for m in lista})
-    donde = {c: i for i, (c, _) in enumerate(regiones)}
+    # el nombre en inglés, si cambia, y la comunidad autónoma en España
+    regiones = sorted({(m["region"], m["region_nombre"], *(m.get(c) or "" for c in ("region_en", "comunidad", "comunidad_en"))) for m in lista})
+    en_ingles = {i: m["nombre_en"] for i, m in enumerate(lista) if m.get("nombre_en")}
+    otros = otros_nombres(cual, lista)
+    donde = {c: i for i, (c, *_) in enumerate(regiones)}
     region_de = np.array([donde[m["region"]] for m in lista])
 
     # el país
     marco, x, y, de = rejilla(formas, PASO[cual])
     faltan = [i for i in range(len(codigos)) if not (de == i).any()]
-    sin = que_ninguno_falte(de, x, y, centros, faltan)
+    sin = que_ninguno_falte(de, x, y, centros, faltan, PASO[cual])
     metros = con_altura(marco, x, y, de)
     contornos = np.array([shapely.coverage_union_all(formas[region_de == r]) for r in range(len(regiones))], dtype=object)
     base = {
+        "km": PAISES[cual]["km"],
+        "veces": VECES[cual],
         "puntos": empacar(marco, de, metros),
         "limites": {"escala": 1000, "arcos": arcos(simplificar(contornos, 0.02, 0.004), 3)},
-        "recuadro": RECUADRO if cual == "co" else None,
+        "recuadros": RECUADROS.get(cual, []),
         "municipios": {
             "codigo": codigos,
             "nombre": [m["nombre"] for m in lista],
+            **({"en": en_ingles} if en_ingles else {}),
+            **({"otros": otros} if otros else {}),
             "x": cx.round(3).tolist(),
             "z": (-cy).round(3).tolist(),
         },
         "regiones": [],
     }
-    for r, (codigo, nombre) in enumerate(regiones):
+    for r, (codigo, nombre, en, grupo, grupo_en) in enumerate(regiones):
         suyos = np.flatnonzero(region_de == r)
         assert suyos[-1] - suyos[0] + 1 == suyos.size, "los municipios de una región tienen que ir seguidos"
         caja = shapely.total_bounds(formas[suyos])
         base["regiones"].append({
-            "codigo": codigo, "nombre": nombre, "desde": int(suyos[0]), "hasta": int(suyos[-1]) + 1,
+            "codigo": codigo, "nombre": nombre, **{k: v for k, v in (("en", en), ("otro", REGIONES.get(cual, {}).get(codigo)), ("grupo", grupo), ("grupoEn", grupo_en)) if v},
+            "desde": int(suyos[0]), "hasta": int(suyos[-1]) + 1,
             "caja": [round(float(v), 3) for v in (caja[0], -caja[3], caja[2], -caja[1])],
         })
     peso = guardar(SALIDA / cual / "base.json", base)
@@ -300,7 +330,7 @@ def pais(cual: str) -> None:
 
     # y cada región, con sus propios puntos
     total = 0
-    for r, (codigo, nombre) in enumerate(regiones):
+    for r, (codigo, nombre, *_) in enumerate(regiones):
         suyos = np.flatnonzero(region_de == r)
         mias = formas[suyos]
         area = float(shapely.area(mias).sum())
@@ -308,7 +338,7 @@ def pais(cual: str) -> None:
         paso = math.sqrt(area / RAIZ3_2 / PUNTOS_POR_REGION)
         marco, x, y, de = rejilla(mias, paso)
         faltan = [i for i in range(suyos.size) if not (de == i).any()]
-        que_ninguno_falte(de, x, y, centros[suyos], faltan)
+        que_ninguno_falte(de, x, y, centros[suyos], faltan, paso)
         metros = con_altura(marco, x, y, np.where(de >= 0, de + suyos[0], -1))
         decimales = 4 if ancho > 1.5 else 5
         peso = guardar(SALIDA / cual / f"r/{codigo}.json", {
@@ -316,10 +346,10 @@ def pais(cual: str) -> None:
             "limites": {"escala": 10**decimales, "arcos": arcos(simplificar(mias, ancho / 700, (ancho / 250) ** 2), decimales)},
         })
         total += peso
-        print(f"  {codigo} {nombre}: {int((de >= 0).sum())} puntos a {paso * 100:.2f} km, {metros[de >= 0].min():.0f} a {metros.max():.0f} m, {peso / 1024:.0f} KB")
+        print(f"  {codigo} {nombre}: {int((de >= 0).sum())} puntos a {paso * PAISES[cual]['km']:.2f} km, {metros[de >= 0].min():.0f} a {metros.max():.0f} m, {peso / 1024:.0f} KB")
     print(f"{cual}: {total / 1024 / 1024:.1f} MB en regiones")
 
 
 if __name__ == "__main__":
-    for p in sys.argv[1:] or ("co", "mx"):
+    for p in sys.argv[1:] or PAISES:
         pais(p)

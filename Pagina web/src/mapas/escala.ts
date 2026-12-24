@@ -23,9 +23,9 @@ function pasoRedondo(rango: number, n: number) {
 /**
  * La escala va del valor que solo supera por debajo el 1 % de los municipios al que solo supera por
  * arriba otro 1 %, en todos los años: así los años se comparan y un caso extremo no apaga a los demás.
- * `recorte` cambia ese 1 %.
+ * `recorte` cambia ese 1 %, y `piso` es hasta dónde puede bajar la de potencias de diez, que nunca llega a cero.
  */
-export function crearEscala(valores: number[], forma: Forma, tope = Infinity, recorte = 0.01): Escala {
+export function crearEscala(valores: number[], forma: Forma, tope = Infinity, recorte = 0.01, piso = 0): Escala {
   const orden = valores.filter((v) => Number.isFinite(v) && (forma !== 'log' || v > 0)).sort((a, b) => a - b);
   const cuantil = (q: number) => orden[Math.min(orden.length - 1, Math.floor(q * orden.length))];
   const p1 = cuantil(recorte);
@@ -33,8 +33,8 @@ export function crearEscala(valores: number[], forma: Forma, tope = Infinity, re
   if (forma === 'log') {
     // los extremos quedan en 1, 2 o 5 por una potencia de diez
     const redondos = Array.from({ length: 36 }, (_, k) => [1, 2, 5][k % 3] * 10 ** (Math.floor(k / 3) - 3));
-    const lo = redondos.filter((v) => v <= p1).pop() ?? redondos[0];
-    const hi = redondos.find((v) => v >= p99 * 0.98)!;
+    const lo = Math.max(piso, redondos.filter((v) => v <= p1).pop() ?? redondos[0]);
+    const hi = redondos.find((v) => v >= p99 * 0.98 && v > lo)!;
     const largo = Math.log(hi / lo);
     const t = (v: number) => Math.min(1, Math.max(0, Math.log(Math.max(v, 1e-9) / lo) / largo));
     const dieces = redondos.filter((v, k) => k % 3 === 0 && v > lo && v < hi && t(v) > 0.1 && t(v) < 0.88);

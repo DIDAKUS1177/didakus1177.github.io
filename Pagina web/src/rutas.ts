@@ -6,8 +6,9 @@ import { createContext, useContext } from 'react';
 
 export type Idioma = 'es' | 'en';
 export type Pagina = 'home' | 'projects' | 'resume' | 'datalab' | 'mapas' | 'notas' | 'publicaciones' | 'horno' | 'nave';
-/** Una página y, si hace falta, la nota abierta o el punto de la página al que se va. */
-export type Lugar = { pagina: Pagina; nota?: string; ancla?: string };
+/** Una página y, si hace falta, la nota abierta, el punto de la página al que se va o lo que
+ *  se le pide en la dirección (`pais=mx` en los mapas, `tema=economia` en las notas). */
+export type Lugar = { pagina: Pagina; nota?: string; ancla?: string; consulta?: string };
 
 export const SITIO = 'https://didakus-portafolio.web.app';
 
@@ -24,8 +25,8 @@ const CAMINOS: Record<Pagina, string> = {
 };
 const PAGINAS = Object.keys(CAMINOS) as Pagina[];
 
-export const direccion = ({ pagina, nota, ancla }: Lugar) =>
-  `${CAMINOS[pagina]}${nota ? `/${nota}` : ''}${ancla ? `#${ancla}` : ''}`;
+export const direccion = ({ pagina, nota, ancla, consulta }: Lugar) =>
+  `${CAMINOS[pagina]}${nota ? `/${nota}` : ''}${consulta ? `?${consulta}` : ''}${ancla ? `#${ancla}` : ''}`;
 
 /** Qué hay que mostrar en esa dirección. */
 export function leerLugar(camino: string, hash: string): Lugar {
@@ -41,6 +42,9 @@ export function leerLugar(camino: string, hash: string): Lugar {
   const pagina = PAGINAS.find((p) => CAMINOS[p] === limpio) ?? 'home';
   return { pagina, ancla: ancla || undefined };
 }
+
+/** Si ese enlace lleva a la página que ya se está viendo. */
+export const esAqui = (a: Lugar, lugar: Lugar) => !a.ancla && a.pagina === lugar.pagina;
 
 /** Título de la pestaña y descripción de cada página, para el navegador y los buscadores. */
 export const FICHAS: Record<Pagina, Record<Idioma, { titulo: string; descripcion: string }>> = {
@@ -86,22 +90,22 @@ export const FICHAS: Record<Pagina, Record<Idioma, { titulo: string; descripcion
   },
   mapas: {
     es: {
-      titulo: 'Mapas de Colombia y México: población, ingresos y más, por municipio',
-      descripcion: 'Más de 3500 municipios de Colombia y México en un mapa 3D: población, ingresos, pobreza, internet e impuestos, con datos oficiales.',
+      titulo: 'Mapas de Colombia, México, España, Argentina y EE. UU. con datos oficiales',
+      descripcion: 'Más de 15 000 municipios, departamentos y condados de cinco países en un mapa 3D: población, ingresos, pobreza, internet e impuestos, con datos oficiales.',
     },
     en: {
-      titulo: 'Maps of Colombia and Mexico: population, income and more by municipality',
-      descripcion: 'More than 3,500 municipalities in Colombia and Mexico on a 3D map: population, income, poverty, internet and taxes, from official data.',
+      titulo: 'Maps of Colombia, Mexico, Spain, Argentina and the US from official data',
+      descripcion: 'More than 15,000 municipalities, departments and counties in five countries on a 3D map: population, income, poverty, internet and taxes, from official data.',
     },
   },
   notas: {
     es: {
-      titulo: 'Notas técnicas de Diego Hernández: metalurgia, inspección, estadística y software',
-      descripcion: 'Doce artículos con figuras que se mueven y fuentes verificadas: alto horno, balance de carga, diagrama hierro-carbono, medición de espesores, inspección basada en riesgo, predicción conforme y más.',
+      titulo: 'Notas técnicas de Diego Hernández: ingeniería, estadística y economía',
+      descripcion: 'Quince artículos con figuras que se mueven y fuentes verificadas: alto horno, medición de espesores, inspección basada en riesgo, predicción conforme, tasas de interés, salario mínimo y más.',
     },
     en: {
-      titulo: 'Technical notes by Diego Hernández: metallurgy, inspection, statistics and software',
-      descripcion: 'Twelve articles with moving figures and verified sources: blast furnace, burden balance, iron-carbon diagram, thickness measurement, risk-based inspection, conformal prediction and more.',
+      titulo: 'Technical notes by Diego Hernández: engineering, statistics and economics',
+      descripcion: 'Fifteen articles with moving figures and verified sources: blast furnace, thickness measurement, risk-based inspection, conformal prediction, interest rates, the minimum wage and more.',
     },
   },
   publicaciones: {

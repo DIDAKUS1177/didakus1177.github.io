@@ -4,13 +4,13 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
 import { cifra } from '../cifra';
 import type { Idioma } from '../rutas';
-import { CATALOGO, PAISES, TEMAS, type Indicador, type Tema } from './catalogo';
+import { enFrase, PAISES, TEMAS, type Indicador, type Tema } from './catalogo';
 import { ordenar, type PaisId, type Serie, type Ultimos } from './datos';
 import { acento, tinta, type Escala } from './escala';
-import { dar, puesto } from './formato';
+import { dar, moneda, puesto } from './formato';
 import type { Territorio } from './geografia';
 import { Linea, type Trazo } from './Linea';
-import { Opciones } from './Mandos';
+import { mayuscula, Opciones } from './Mandos';
 
 const CUANTOS = 25;
 
@@ -38,6 +38,8 @@ export function Panel({ lang, pais, territorio, indicador, serie, k, valores, es
 }) {
   const es = lang === 'es';
   const p = PAISES[pais];
+  const [, lugaresDe] = p.unidad[lang];
+  const [laRegion, lasRegiones] = p.region[lang];
   const tono = TEMAS[indicador.tema].tono;
   const color = acento(tono);
   const { regiones, municipios } = territorio;
@@ -71,6 +73,7 @@ export function Panel({ lang, pais, territorio, indicador, serie, k, valores, es
 
   // en qué puesto queda
   const lugares = useMemo(() => ordenar(valores), [valores]);
+  const enMedio = valores[lugares[Math.floor(lugares.length / 2)]];
   const regionesEnOrden = useMemo(() => serie.regiones[k].map((v, i) => ({ v, i })).filter((x) => x.v !== null).sort((a, b) => b.v! - a.v!).map((x) => x.i), [serie, k]);
   const deLaRegion = useMemo(() => (r ? ordenar(valores, r.desde, r.hasta) : null), [valores, r]);
 
@@ -106,7 +109,7 @@ export function Panel({ lang, pais, territorio, indicador, serie, k, valores, es
           </button>
         )}
         <h2 ref={titulo} id="lugar" tabIndex={-1} className="text-[1.3rem]! font-semibold! leading-tight! tracking-normal! outline-none!" style={{ fontFamily: 'var(--font-sans)' }}>{nombre}</h2>
-        <p className="mt-1 text-[13px] text-gray-400">{indicador.nombre[lang]}, {serie.anios[mira]}{serie.pesos && serie.pesos !== serie.anios[mira] && (es ? `, en pesos de ${serie.pesos}` : `, in ${serie.pesos} pesos`)}</p>
+        <p className="mt-1 text-[13px] text-gray-400">{indicador.nombre[lang]}, {serie.anios[mira]}{serie.pesos && serie.pesos !== serie.anios[mira] && (es ? `, en ${moneda(indicador.unidad, lang)} de ${serie.pesos}` : `, in ${serie.pesos} ${moneda(indicador.unidad, lang)}`)}</p>
         <div className="mt-0.5 flex flex-wrap items-end justify-between gap-x-4 gap-y-1.5">
           <p className="whitespace-nowrap text-[2rem] font-semibold leading-none tabular-nums text-white">
             {visto !== null && Number.isFinite(visto) ? dar(visto!, indicador.unidad, lang) : <span className="text-xl font-normal text-gray-400">{es ? 'Sin dato' : 'No data'}</span>}
@@ -127,18 +130,19 @@ export function Panel({ lang, pais, territorio, indicador, serie, k, valores, es
           <div className="mt-2.5"><Linea anios={serie.anios} trazos={trazos} k={k} sobre={sobre} alPasar={setSobre} alEscoger={alAnio} proyecta={indicador.proyecta} /></div>
         )}
         {!hay && region !== null && elegido === null && orden.length > 0 && (
-          <p className="mt-1.5 text-[13px] leading-snug text-gray-300">{es ? `Los municipios que reportaron reúnen a menos de la mitad de la gente del ${p.region.es}.` : `The municipalities that reported hold less than half of the ${p.region.en}'s people.`}</p>
+          <p className="mt-1.5 text-[13px] leading-snug text-gray-300">{es ? `Los ${lugaresDe} que reportaron reúnen a menos de la mitad de la gente ${p.region.ella ? 'de la' : 'del'} ${laRegion}.` : `The ${lugaresDe} that reported hold less than half of the ${laRegion}'s people.`}</p>
         )}
         {hay && (elegido !== null || region !== null || (!indicador.cuenta && lugares.length > 0)) && (
           // es del año escogido: mientras se señala otro en la línea, no va con la cifra que se ve
           <p className={`mt-1.5 text-[13px] leading-snug text-gray-300 ${mira === k ? '' : 'invisible'}`}>
             {elegido !== null ? (
-              `${es ? 'Puesto' : 'Ranks'} ${puestoEn(lugares, p.nombre[lang])} ${es ? 'y' : 'and'} ${puestoEn(deLaRegion!, r!.nombre)}`
+              `${es ? 'Puesto' : 'Ranks'} ${puestoEn(lugares, enFrase(p, lang))} ${es ? 'y' : 'and'} ${puestoEn(deLaRegion!, r!.nombre)}`
             ) : region !== null ? (
-              `${es ? 'Puesto' : 'Ranks'} ${puesto(valor!, regionesEnOrden.map((i) => serie.regiones[k][i]!), lang)} ${es ? 'entre los' : 'among'} ${p.regiones[lang]}`
+              `${es ? 'Puesto' : 'Ranks'} ${puesto(valor!, regionesEnOrden.map((i) => serie.regiones[k][i]!), lang)} ${es ? `entre ${p.region.ella ? 'las' : 'los'}` : 'among'} ${lasRegiones}`
+            ) : enMedio === 0 ? (
+              es ? `Al menos la mitad de los ${lugaresDe} está en cero` : `At least half of the ${lugaresDe} are at zero`
             ) : (
-              es ? `La mitad de los municipios no llega a ${dar(valores[lugares[Math.floor(lugares.length / 2)]], indicador.unidad, lang)}`
-                : `Half of the municipalities are below ${dar(valores[lugares[Math.floor(lugares.length / 2)]], indicador.unidad, lang)}`
+              es ? `La mitad de los ${lugaresDe} no llega a ${dar(enMedio, indicador.unidad, lang)}` : `Half of the ${lugaresDe} are below ${dar(enMedio, indicador.unidad, lang)}`
             )}
           </p>
         )}
@@ -152,7 +156,7 @@ export function Panel({ lang, pais, territorio, indicador, serie, k, valores, es
             valor={vista}
             alCambiar={setVista}
             opciones={[
-              { valor: 'lista', nombre: deRegiones ? p.regiones[lang][0].toUpperCase() + p.regiones[lang].slice(1) : es ? 'Municipios' : 'Municipalities' },
+              { valor: 'lista', nombre: mayuscula(deRegiones ? lasRegiones : lugaresDe) },
               { valor: 'perfil', nombre: es ? 'Todos los datos' : 'All the data' },
             ]}
           />
@@ -205,7 +209,7 @@ export function Panel({ lang, pais, territorio, indicador, serie, k, valores, es
 /** Todos los indicadores de un lugar, con el puesto que ocupa en cada uno. Al tocar uno, pinta el mapa. */
 function Perfil({ lang, pais, ultimos, region, elegido, actual, alIndicador }: { lang: Idioma; pais: PaisId; ultimos: Ultimos | null; region: number | null; elegido: number | null; actual: string; alIndicador: (id: string) => void }) {
   const es = lang === 'es';
-  const lista = CATALOGO[pais];
+  const lista = PAISES[pais].indicadores;
   const temas = (Object.keys(TEMAS) as Tema[]).filter((t) => lista.some((x) => x.tema === t));
   // de cada 100 lugares, cuántos quedan por debajo
   const parte = (id: string) => {

@@ -3,11 +3,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { cifra } from '../cifra';
 import type { Idioma } from '../rutas';
-import { CATALOGO, PAISES, TEMAS, type Indicador, type Tema } from './catalogo';
+import { enFrase, PAISES, TEMAS, type Indicador, type Tema } from './catalogo';
 import type { PaisId, Ultimos } from './datos';
 import { acento, crearEscala } from './escala';
 import { corta, dar } from './formato';
-import type { Territorio } from './geografia';
+import { sinRepetir, type Territorio } from './geografia';
 
 const GRUPOS = 14;
 
@@ -32,10 +32,14 @@ function spearman(x: number[], y: number[]) {
   a.forEach((p, i) => { ab += (p - m) * (b[i] - m); aa += (p - m) ** 2; bb += (b[i] - m) ** 2; });
   return ab / Math.sqrt(aa * bb);
 }
+/** Va por potencias de diez lo que tiene muchos valores pequeños y unos pocos enormes. */
+const porDieces = (i: Indicador) => !!(i.cuenta || i.forma);
+/** Con muchos ceros, esa escala bajaría a céntimos: el dinero empieza en uno y los porcentajes, en una décima. */
+const piso = (i: Indicador) => (i.unidad === 'pct' ? 0.1 : ['cop', 'mxn', 'eur', 'ars', 'usd'].includes(i.unidad) ? 1 : 0);
 const mitad = (v: number[]) => { const o = [...v].sort((a, b) => a - b); return o[Math.floor(o.length / 2)]; };
 
 function Eje({ lang, pais, titulo, valor, otro, alCambiar }: { lang: Idioma; pais: PaisId; titulo: string; valor: Indicador; otro: string; alCambiar: (id: string) => void }) {
-  const lista = CATALOGO[pais];
+  const lista = PAISES[pais].indicadores;
   const temas = (Object.keys(TEMAS) as Tema[]).filter((t) => lista.some((x) => x.tema === t));
   return (
     <label className="glass relative flex min-w-0 items-center rounded-xl transition-colors hover:border-white/30">
@@ -64,8 +68,13 @@ export function Cruce({ lang, pais, territorio, ultimos, region, elegido, alIr }
 }) {
   const es = lang === 'es';
   const p = PAISES[pais];
-  const lista = CATALOGO[pais];
-  const [ejes, setEjes] = useState({ x: 'propios', y: 'pobreza' });
+  const lista = p.indicadores;
+  const [uno, varios] = p.unidad[lang];
+  // mientras no se escojan otros, los que mejor se cuentan en cada país
+  const [propios, setEjes] = useState<{ x: string; y: string } | null>(null);
+  const hay = (id: string) => lista.some((i) => i.id === id && ultimos[id]);
+  // y otra vez esos si el país al que se pasó no tiene los escogidos
+  const ejes = propios && hay(propios.x) && hay(propios.y) ? propios : { x: p.cruce[0], y: p.cruce[1] };
   const de = (id: string, otro: string) => lista.find((i) => i.id === id && ultimos[i.id]) ?? lista.find((i) => i.id !== otro && ultimos[i.id])!;
   const ix = de(ejes.x, ejes.y);
   const iy = de(ejes.y, ix.id);
@@ -92,7 +101,7 @@ export function Cruce({ lang, pais, territorio, ultimos, region, elegido, alIr }
     const lista: { i: number; x: number; y: number; g: number }[] = [];
     vx.forEach((x, i) => { const y = vy[i]; if (x !== null && y !== null) lista.push({ i, x, y, g: gente?.[i] ?? 0 }); });
     lista.sort((a, b) => b.g - a.g); // los grandes debajo, para que no tapen a los chicos
-    const escala = (ind: Indicador, v: number[]) => crearEscala(v, ind.cuenta || ind.forma ? 'log' : 'lineal', ind.unidad === 'pct' ? 100 : undefined, ind.cuenta || ind.forma ? 0.002 : 0);
+    const escala = (ind: Indicador, v: number[]) => crearEscala(v, porDieces(ind) ? 'log' : 'lineal', ind.unidad === 'pct' ? 100 : undefined, porDieces(ind) ? 0.002 : 0, piso(ind));
     const orden = [...lista].sort((a, b) => a.x - b.x);
     const tipica = Array.from({ length: GRUPOS }, (_, k) => orden.slice(Math.floor((k * orden.length) / GRUPOS), Math.floor(((k + 1) * orden.length) / GRUPOS)))
       .filter((g) => g.length > 3).map((g) => ({ x: mitad(g.map((q) => q.x)), y: mitad(g.map((q) => q.y)) }));
@@ -110,6 +119,7 @@ export function Cruce({ lang, pais, territorio, ultimos, region, elegido, alIr }
   const mayor = Math.max(1, puntos[0]?.g ?? 1);
   const radio = (g: number) => 1.7 + 13 * Math.sqrt(g / mayor);
   const nombreDe = (i: number) => territorio.municipios.nombre[i];
+  const unicos = useMemo(() => sinRepetir(territorio), [territorio]);
   const regionDe = (i: number) => territorio.regiones.findIndex((r) => i >= r.desde && i < r.hasta);
 
   useEffect(() => {
@@ -134,7 +144,7 @@ export function Cruce({ lang, pais, territorio, ultimos, region, elegido, alIr }
       const x = Math.round(px(v)) + 0.5;
       const texto = corta(v, ix.unidad, lang);
       const ancho = g.measureText(texto).width;
-      const cx = Math.min(talla.w - ancho / 2 - 2, x);
+      const cx = Math.min(talla.w - ancho / 2 - 9, x);
       g.beginPath(); g.moveTo(x, M.arr); g.lineTo(x, talla.h - M.aba); g.stroke();
       if (cx - ancho / 2 < libre + 8) return;
       libre = cx + ancho / 2;
@@ -166,7 +176,7 @@ export function Cruce({ lang, pais, territorio, ultimos, region, elegido, alIr }
     g.textAlign = 'left';
     g.textBaseline = 'middle';
     puntos.filter((q) => suyo(q.i)).slice(0, talla.w < 560 ? 6 : 12).forEach((q) => {
-      const nombre = nombreDe(q.i);
+      const nombre = unicos[q.i];
       const w = g.measureText(nombre).width;
       const derecha = px(q.x) + radio(q.g) + 5 + w < talla.w - 4;
       const x = derecha ? px(q.x) + radio(q.g) + 5 : px(q.x) - radio(q.g) - 5 - w;
@@ -210,7 +220,7 @@ export function Cruce({ lang, pais, territorio, ultimos, region, elegido, alIr }
     <section aria-labelledby="cruce" className="mx-auto grid max-w-6xl gap-x-10 px-5 pt-20 lg:grid-cols-[19rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
       <div>
         <h2 id="cruce" className="text-[clamp(2rem,4vw,3rem)]!">{es ? 'Cruza dos indicadores' : 'Cross two indicators'}</h2>
-        <p className="mt-3 text-gray-300">{es ? 'Cada punto es un municipio, y mientras más gente vive en él, más grande es. La línea blanca marca el valor típico.' : 'Each dot is a municipality; the more people live there, the bigger it is. The white line marks the typical value.'}</p>
+        <p className="mt-3 text-gray-300">{es ? `Cada punto es un ${uno}, y mientras más gente vive en él, más grande es. La línea blanca marca el valor típico.` : `Each dot is a ${uno}; the more people live there, the bigger it is. The white line marks the typical value.`}</p>
         <div className="mt-5 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-1">
           <Eje lang={lang} pais={pais} titulo={es ? 'De abajo hacia arriba' : 'Bottom to top'} valor={iy} otro={ix.id} alCambiar={(y) => setEjes({ x: ix.id, y })} />
           <Eje lang={lang} pais={pais} titulo={es ? 'De izquierda a derecha' : 'Left to right'} valor={ix} otro={iy.id} alCambiar={(x) => setEjes({ x, y: iy.id })} />
@@ -221,7 +231,7 @@ export function Cruce({ lang, pais, territorio, ultimos, region, elegido, alIr }
         <canvas
           ref={lienzo}
           role="img"
-          aria-label={es ? `${b} según ${a.toLowerCase()} en ${cifra(puntos.length, 0, lang)} municipios de ${p.nombre.es}. ${frase}` : `${b} against ${a.toLowerCase()} in ${cifra(puntos.length, 0, lang)} municipalities of ${p.nombre.en}. ${frase}`}
+          aria-label={es ? `${b} según ${a.toLowerCase()} en ${cifra(puntos.length, 0, lang)} ${varios} de ${enFrase(p, lang)}. ${frase}` : `${b} against ${a.toLowerCase()} in ${cifra(puntos.length, 0, lang)} ${varios} of ${enFrase(p, lang)}. ${frase}`}
           className="absolute inset-0 h-full w-full"
           style={{ cursor: visto === null ? undefined : 'pointer' }}
           onPointerMove={(ev) => { if (ev.pointerType === 'mouse') setVisto(cercano(ev)); }}
@@ -247,9 +257,12 @@ export function Cruce({ lang, pais, territorio, ultimos, region, elegido, alIr }
         )}
       </div>
       <p className="mt-3 text-sm leading-relaxed text-gray-400">
-        {es ? `Correlación de Spearman: ${cifra(rho, 2, lang)}, con ${cifra(puntos.length, 0, lang)} municipios. Que dos cosas vayan juntas no dice que una cause la otra.`
-          : `Spearman correlation: ${cifra(rho, 2, lang)}, across ${cifra(puntos.length, 0, lang)} municipalities. Two things moving together does not mean one causes the other.`}
-        {(ix.forma || ix.cuenta || iy.forma || iy.cuenta) && (es ? ' Las escalas de dinero y de personas avanzan multiplicando: de 100 a 1000 hay el mismo espacio que de 1000 a 10\u00a0000.' : ' Money and people scales grow by multiplying: 100 to 1000 takes the same space as 1000 to 10,000.')}
+        {es ? `Correlación de Spearman: ${cifra(rho, 2, lang)}, con ${cifra(puntos.length, 0, lang)} ${varios}. Que dos cosas vayan juntas no dice que una cause la otra.`
+          : `Spearman correlation: ${cifra(rho, 2, lang)}, across ${cifra(puntos.length, 0, lang)} ${varios}. Two things moving together does not mean one causes the other.`}
+        {(porDieces(ix) || porDieces(iy)) && (es
+          ? ` ${porDieces(ix) && porDieces(iy) ? 'Las dos escalas avanzan' : `La escala de ${porDieces(ix) ? 'abajo' : 'la izquierda'} avanza`} multiplicando: de 1 a 10 hay el mismo espacio que de 10 a 100.`
+          : ` ${porDieces(ix) && porDieces(iy) ? 'Both scales grow' : `The ${porDieces(ix) ? 'bottom' : 'left'} scale grows`} by multiplying: 1 to 10 takes the same space as 10 to 100.`)}
+        {puntos.some((q) => (porDieces(ix) && q.x < ejeX.lo) || (porDieces(iy) && q.y < ejeY.lo)) && (es ? ' Los que están en cero o no llegan al primer número van en el borde.' : ' Those at zero or below the first number sit on the edge.')}
       </p>
     </section>
   );

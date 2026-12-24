@@ -49,7 +49,6 @@ type Montaje = {
 type Pose = { az: number; el: number; dist: number; x: number; y: number; z: number };
 
 const ANGULO = 30;
-const POR_METRO = 0.85 / 5000; // las montañas van unas 17 veces más altas que a escala
 const ALTO_BARRA = 4.2;        // la barra más alta del país, en unidades del mapa
 const ALTO_CIFRA = 2.3;
 const DE_FRENTE = { az: -0.16, el: 0.92 };
@@ -107,7 +106,7 @@ export function crearEscena({ contenedor, rotulos, alSenalar, alElegir, alListo,
     uDatos: { value: vacia as THREE.DataTexture },
     uPx: { value: 1 },
     uBase: { value: 0 },
-    uVertical: { value: POR_METRO },
+    uVertical: { value: 0 },
     uCifra: { value: 0 },
     uOla: { value: 99 },
     uTalla: { value: 1 },
@@ -202,7 +201,9 @@ export function crearEscena({ contenedor, rotulos, alSenalar, alElegir, alListo,
   let porRegiones = false;
   let talla = 1;
   let cifra = 0;
-  let recuadro: THREE.LineLoop | null = null;
+  /** Lo que sube el mapa por cada metro de altura al ver el país entero: cada uno exagera lo suyo. */
+  let porMetro = 0;
+  let recuadros: THREE.LineLoop[] = [];
 
   const casilla = (i: number) => (Math.floor(i / ANCHO) * 2 * ANCHO + (i % ANCHO)) * 4;
 
@@ -290,11 +291,13 @@ export function crearEscena({ contenedor, rotulos, alSenalar, alElegir, alListo,
   let vista: 'todo' | 'elegido' | 'suelta' = 'todo';
   let tapas: ReturnType<typeof tapados> = [];
   /** Cuánto se exagera la altura y desde dónde se mide, para lo que se está viendo. */
-  const metaDe = { vertical: POR_METRO, base: 0 };
+  const metaDe = { vertical: 0, base: 0 };
   let sucio = true;
 
+  /** Las cuatro esquinas de un recuadro. En el mapa el norte queda hacia -z. */
+  const esquinasDe = ([x0, sur, x1, norte]: [number, number, number, number]) => [[x0, -norte], [x1, -norte], [x1, -sur], [x0, -sur]].map(([x, z]) => new THREE.Vector3(x, 0, z));
   /** Los puntos más salidos en cada rumbo y unos cuantos de adentro, a la altura con la que se ven. */
-  const medirMuestra = (capa: Rejilla, cuales: (dueno: number) => boolean) => {
+  const medirMuestra = (capa: Rejilla, cuales: (dueno: number) => boolean, esquinas: THREE.Vector3[] = []) => {
     const mejores = RUMBOS.map(() => ({ v: -Infinity, celda: 0 }));
     const suyas: number[] = [];
     const c = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
@@ -315,11 +318,11 @@ export function crearEscena({ contenedor, rotulos, alSenalar, alElegir, alListo,
     };
     const tope = ALTO_CIFRA * talla;
     const deAdentro = suyas.filter((_, k) => k % salto === 0);
-    orillas = mejores.length * (cifra ? 2 : 1);
+    orillas = mejores.length * (cifra ? 2 : 1) + esquinas.length;
     // con la altura por cifra, la orilla puede quedar a ras del suelo o en lo más alto: tienen que caber las dos
     muestra = cifra
-      ? [...mejores.flatMap((m) => [punto(m.celda, 0), punto(m.celda, tope)]), ...deAdentro.map((celda) => punto(celda, tope * 0.3))]
-      : [...mejores.map((m) => m.celda), ...deAdentro].map((celda) => punto(celda));
+      ? [...esquinas, ...mejores.flatMap((m) => [punto(m.celda, 0), punto(m.celda, tope)]), ...deAdentro.map((celda) => punto(celda, tope * 0.3))]
+      : [...esquinas, ...[...mejores.map((m) => m.celda), ...deAdentro].map((celda) => punto(celda))];
     caja = { ...c, ancho: Math.max(c.x1 - c.x0, c.z1 - c.z0) };
   };
 
@@ -346,18 +349,19 @@ export function crearEscena({ contenedor, rotulos, alSenalar, alElegir, alListo,
     const w = Math.max(...lugares.map((l) => Math.abs(l.x))) * 2;
     const h = Math.max(...lugares.map((l) => Math.abs(l.y))) * 2;
     let mejor = { costo: Infinity, s: 1, dx: 0, dy: 0 };
-    for (let s = 1; s > 0.6; s -= 0.04) {
-      for (let a = -3; a <= 3; a++) {
-        for (let b = -3; b <= 3; b++) {
-          const dx = (a / 3) * Math.max(0, (libreX * 0.97 - w * s) / 2);
-          const dy = (b / 3) * Math.max(0, (libreY * 0.95 - h * s) / 2);
+    // achicar cuesta 1 - s: cuando ya cuesta más que lo mejor que hay, no se sigue
+    for (let s = 1; s > 0.6 && 1 - s < mejor.costo; s -= 0.02) {
+      for (let a = -4; a <= 4; a++) {
+        for (let b = -4; b <= 4; b++) {
+          const dx = (a / 4) * Math.max(0, (libreX * 0.97 - w * s) / 2);
+          const dy = (b / 4) * Math.max(0, (libreY * 0.95 - h * s) / 2);
           let ocultos = 0;
           for (const l of lugares) {
             const x = cx + l.x * s + dx;
             const y = cy + l.y * s + dy;
             if (tapas.some((t) => x > t.x0 && x < t.x1 && y > t.y0 && y < t.y1)) ocultos += l.peso;
           }
-          const costo = (ocultos / total) * 5 + (1 - s) + (Math.abs(a) + Math.abs(b)) * 0.004;
+          const costo = (ocultos / total) * 20 + (1 - s) + (Math.abs(a) + Math.abs(b)) * 0.003;
           if (costo < mejor.costo) mejor = { costo, s, dx, dy };
         }
       }
@@ -899,9 +903,10 @@ export function crearEscena({ contenedor, rotulos, alSenalar, alElegir, alListo,
   const encuadrar = () => {
     const { rejilla } = pais!.capa;
     if (region === null) {
-      Object.assign(metaDe, { vertical: POR_METRO, base: 0 });
+      Object.assign(metaDe, { vertical: porMetro, base: 0 });
       talla = 1;
-      medirMuestra(rejilla, () => true);
+      // los recuadros de las islas también tienen que caber
+      medirMuestra(rejilla, () => true, pais!.datos.recuadros.flatMap(esquinasDe));
     } else {
       const { desde, hasta } = pais!.datos.regiones[region];
       const capa = fino?.region === region ? fino.rejilla : rejilla;
@@ -914,7 +919,7 @@ export function crearEscena({ contenedor, rotulos, alSenalar, alElegir, alListo,
         menor = Math.min(menor, capa.metros[celda]);
         mayor = Math.max(mayor, capa.metros[celda]);
       });
-      Object.assign(metaDe, { vertical: Math.min(POR_METRO * 2.5, (0.15 * caja.ancho) / Math.max(1, mayor - menor)), base: menor });
+      Object.assign(metaDe, { vertical: Math.min(porMetro * 2.5, (0.15 * caja.ancho) / Math.max(1, mayor - menor)), base: menor });
       talla = limitar(caja.ancho / 18, 0.01, 1);
       medirMuestra(capa, suyo);
     }
@@ -936,6 +941,8 @@ export function crearEscena({ contenedor, rotulos, alSenalar, alElegir, alListo,
     /** Cambia de país: los puntos del que estaba vuelan a formar el nuevo. */
     pais(datos: Territorio) {
       const viejo = pais;
+      porMetro = datos.veces / (datos.km * 1000);
+      if (!viejo) comunes.uVertical.value = porMetro;
       const nubes = viejo ? { p: viejo.capa.posicion, n: viejo.capa.rejilla.n, base: comunes.uBase.value, vertical: comunes.uVertical.value } : null;
       senalar(null);
       cerrarFino();
@@ -952,7 +959,7 @@ export function crearEscena({ contenedor, rotulos, alSenalar, alElegir, alListo,
         if (!nubes) return espiral(k);
         const o = Math.floor((k / total) * nubes.n) * 3;
         return [nubes.p[o], (nubes.p[o + 1] - nubes.base) * nubes.vertical, nubes.p[o + 2]];
-      }, viejo ? 1.9 : 2.3, viejo ? 1.6 : 0.9, POR_METRO * 4);
+      }, viejo ? 1.9 : 2.3, viejo ? 1.6 : 0.9, porMetro * 4);
       const n = datos.municipios.codigo.length;
       const casillas = new Float32Array(ANCHO * Math.ceil(n / ANCHO) * 2 * 4);
       const textura = new THREE.DataTexture(casillas, ANCHO, Math.ceil(n / ANCHO) * 2, THREE.RGBAFormat, THREE.FloatType);
@@ -1002,13 +1009,9 @@ export function crearEscena({ contenedor, rotulos, alSenalar, alElegir, alListo,
       escribir();
       comunes.uDatos.value = textura;
       pintura = null;
-      if (recuadro) { escena.remove(recuadro); recuadro.geometry.dispose(); recuadro = null; }
-      if (datos.recuadro) {
-        const [x0, sur, x1, norte] = datos.recuadro;
-        const [z0, z1] = [-norte, -sur]; // en el mapa el norte queda hacia -z
-        recuadro = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => new THREE.Vector3(x, 0, z))), deLimites);
-        escena.add(recuadro);
-      }
+      recuadros.forEach((r) => { escena.remove(r); r.geometry.dispose(); });
+      recuadros = datos.recuadros.map((r) => new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(esquinasDe(r)), deLimites));
+      if (recuadros.length) escena.add(...recuadros);
       encuadrar();
       mirar('todo', general.az);
       medir();
@@ -1118,7 +1121,7 @@ export function crearEscena({ contenedor, rotulos, alSenalar, alElegir, alListo,
       pais?.capa.soltar();
       pais?.soltarBarras();
       pais?.textura.dispose();
-      recuadro?.geometry.dispose();
+      recuadros.forEach((r) => r.geometry.dispose());
       cosas.forEach((c) => c.dispose());
       render.dispose();
       render.forceContextLoss();

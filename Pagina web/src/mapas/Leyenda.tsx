@@ -1,6 +1,6 @@
 // La leyenda es también un filtro: muestra cuántos municipios hay en cada tramo de la escala y
 // deja apagar en el mapa los que queden por fuera de las dos marcas.
-import { useId, useMemo } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { cifra } from '../cifra';
 import type { Idioma } from '../rutas';
@@ -45,20 +45,23 @@ export function Leyenda({ lang, indicador, escala, tono, valores, quien, senalad
     : (es ? `de ${limite(a)} a ${limite(b)}` : `${limite(a)} to ${limite(b)}`);
   const mando = 'filtro absolute inset-x-0 top-0 h-full w-full';
   const cual = (n: number) => quien[n === 1 ? 0 : 1];
-  // las marcas de los extremos van siempre; las de en medio, si no se montan (unos 6 px por letra, en 288)
-  const marcas = useMemo(() => {
-    const todas = escala.marcas.map((v) => {
-      const t = escala.t(v);
-      const texto = corta(v, indicador.unidad, lang);
-      const w = (texto.length * 6.4) / 288;
-      const x = t < 0.03 ? 0 : t > 0.97 ? 1 - w : t - w / 2;
-      return { t, texto, x, fin: x + w };
-    });
-    const extremos = [todas[0], todas[todas.length - 1]];
-    const puestas = [...extremos];
-    todas.slice(1, -1).forEach((m) => { if (puestas.every((p) => m.x > p.fin + 0.02 || m.fin + 0.02 < p.x)) puestas.push(m); });
-    return puestas;
-  }, [escala, indicador, lang]);
+  // Las marcas de los extremos van siempre. Las demás, desde el centro, si caben: se miden ya escritas.
+  const marcas = useMemo(() => escala.marcas.map((v) => ({ t: escala.t(v), texto: corta(v, indicador.unidad, lang) })), [escala, indicador, lang]);
+  const fila = useRef<HTMLDivElement>(null);
+  const [caben, setCaben] = useState<number[]>([]);
+  useLayoutEffect(() => {
+    const medir = () => {
+      const cajas = Array.from(fila.current!.children, (c: Element) => c.getBoundingClientRect());
+      const puestas = [0, cajas.length - 1];
+      marcas.map((_, k) => k).slice(1, -1).sort((a, b) => Math.abs(marcas[a].t - 0.5) - Math.abs(marcas[b].t - 0.5))
+        .forEach((k) => { if (puestas.every((j) => cajas[k].left > cajas[j].right + 5 || cajas[k].right + 5 < cajas[j].left)) puestas.push(k); });
+      setCaben(puestas);
+    };
+    const regla = new ResizeObserver(medir); // cambia el ancho de la fila, o el de un rótulo cuando llega la letra del sitio
+    [fila.current!, ...fila.current!.children].forEach((c: Element) => regla.observe(c));
+    medir();
+    return () => regla.disconnect();
+  }, [marcas]);
 
   return (
     <div>
@@ -86,9 +89,9 @@ export function Leyenda({ lang, indicador, escala, tono, valores, quien, senalad
           <input type="range" className={mando} min={0} max={100} value={Math.round(b * 100)} aria-label={es ? 'Mostrar hasta' : 'Show up to'} aria-valuetext={limite(b)} onChange={(e) => alCambiar([a, Math.max(+e.target.value / 100, a + 0.02)])} />
         </div>
       </div>
-      <div className="relative mt-2 h-4 text-[11.5px] tabular-nums text-gray-400" aria-hidden="true">
-        {marcas.map(({ t, texto }) => (
-          <span key={texto} className="absolute top-0 whitespace-nowrap" style={{ left: `${t * 100}%`, transform: `translateX(${t < 0.03 ? 0 : t > 0.97 ? -100 : -50}%)` }}>{texto}</span>
+      <div ref={fila} className="relative mt-2 h-4 text-[11.5px] tabular-nums text-gray-400" aria-hidden="true">
+        {marcas.map(({ t, texto }, k) => (
+          <span key={k} className={`absolute top-0 whitespace-nowrap ${caben.includes(k) ? '' : 'invisible'}`} style={{ left: `${t * 100}%`, transform: `translateX(${t < 0.03 ? 0 : t > 0.97 ? -100 : -50}%)` }}>{texto}</span>
         ))}
       </div>
       <p id={id} className="mt-1.5 flex min-h-5 items-center gap-2 text-[12.5px] leading-snug text-gray-400" aria-live="polite">

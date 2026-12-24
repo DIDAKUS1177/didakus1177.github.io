@@ -1,18 +1,19 @@
-// La página de mapas: Colombia y México en 3D, municipio por municipio. Arriba se escoge qué se ve y el mapa
-// ocupa el resto, con los controles, la leyenda y la ficha del lugar encima. En el celular van debajo.
+// La página de mapas: cada país en 3D, municipio por municipio. Arriba se escoge qué se ve y el mapa ocupa
+// el resto, con los controles, la leyenda y la ficha del lugar encima. En el celular van debajo.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Vista } from '../paginas';
 import { direccion } from '../rutas';
-import { CATALOGO, PAISES, TEMAS } from './catalogo';
-import { ordenar, traerPais, traerRegion, traerSerie, traerUltimos, valoresDe, type PaisId } from './datos';
+import { enFrase, PAISES, TEMAS } from './catalogo';
+import { HOY, ordenar, traerPais, traerRegion, traerSerie, traerUltimos, valoresDe, type PaisId } from './datos';
 import type { Escena, Margen, Pintura } from './escena';
 import { RAMPAS, colorear, crearEscala } from './escala';
 import { corta, dar } from './formato';
 import { Cruce } from './Cruce';
 import { Fuentes } from './Fuentes';
+import { enIdioma, sinRepetir } from './geografia';
 import { Leyenda, type Rango } from './Leyenda';
 import { Mapa, type Rotulo } from './Mapa';
-import { Buscador, MenuIndicador, MenuRegion, Opciones } from './Mandos';
+import { Buscador, mayuscula, MenuIndicador, MenuPais, MenuRegion, Opciones } from './Mandos';
 import { Panel } from './Panel';
 import { Tiempo } from './Tiempo';
 import './mapas.css';
@@ -44,19 +45,22 @@ const Mapas: Vista = ({ lang }) => {
       if (window.location.pathname !== direccion({ pagina: 'mapas' })) return;
       actual.current = leerUrl();
       setE(actual.current);
+      setCorriendo(false);
     };
     window.addEventListener('popstate', alVolver);
     return () => window.removeEventListener('popstate', alVolver);
   }, []);
 
   // ── Datos ───────────────────────────────────────────────────────────────
-  const indicador = CATALOGO[e.pais].find((x) => x.id === e.i) ?? CATALOGO[e.pais][0];
+  const p = PAISES[e.pais];
+  const indicador = p.indicadores.find((x) => x.id === e.i) ?? p.indicadores[0];
   // el país y la cifra entran juntos: mientras llegan se sigue viendo lo de antes, completo
   const base = useArchivo(`${e.pais}/${indicador.id}`, () => Promise.all([traerPais(e.pais), traerSerie(e.pais, indicador.id)]));
   const resumen = useArchivo(e.pais, () => traerUltimos(e.pais));
   const [pais, idDeLaSerie] = (base.clave?.split('/') ?? [null, null]) as [PaisId, string] | [null, null];
-  const [territorio, serie] = base.dato ?? [null, null];
-  const visto = pais === null ? null : CATALOGO[pais].find((x) => x.id === idDeLaSerie) ?? null;
+  const [tierra, serie] = base.dato ?? [null, null];
+  const territorio = useMemo(() => tierra && enIdioma(tierra, lang), [tierra, lang]);
+  const visto = pais === null ? null : PAISES[pais].indicadores.find((x) => x.id === idDeLaSerie) ?? null;
   const ultimos = resumen.clave === pais ? resumen.dato : null;
 
   const region = useMemo(() => {
@@ -80,7 +84,7 @@ const Mapas: Vista = ({ lang }) => {
   }, [territorio]);
 
   // ── Lo que se pinta ─────────────────────────────────────────────────────
-  const hoy = serie ? serie.anios.reduce((mejor, a, i) => (a <= 2025 ? i : mejor), 0) : 0;
+  const hoy = serie ? serie.anios.reduce((mejor, a, i) => (a <= HOY ? i : mejor), 0) : 0;
   const pedido = serie && e.a !== null ? serie.anios.indexOf(e.a) : -1;
   const k = pedido >= 0 ? pedido : hoy;
   const porRegiones = e.nivel === 'regiones' && region === null;
@@ -116,8 +120,13 @@ const Mapas: Vista = ({ lang }) => {
       barras = new Float32Array(n);
       const { regiones } = territorio;
       if (porRegiones) {
-        // una barra por región, en su municipio más poblado
-        const suma = (i: number, r: number) => { let s = 0; for (let j = regiones[r].desde; j < regiones[r].hasta; j++) s += serie.num[i][j] ?? 0; return s; };
+        // una barra por región, en su municipio más poblado. Si es una cuenta vale la de la región, que está aunque falten municipios
+        const suma = (i: number, r: number) => {
+          if (visto.cuenta) return serie.regiones[i][r] ?? 0;
+          let s = 0;
+          for (let j = regiones[r].desde; j < regiones[r].hasta; j++) s += serie.num[i][j] ?? 0;
+          return s;
+        };
         const tope = Math.max(...serie.anios.flatMap((_, i) => regiones.map((_, r) => suma(i, r))));
         regiones.forEach((x, r) => {
           let mayor = x.desde;
@@ -166,11 +175,13 @@ const Mapas: Vista = ({ lang }) => {
     return mayor;
   }) ?? [], [territorio, serie, k]);
 
+  const unicos = useMemo(() => (territorio ? sinRepetir(territorio) : []), [territorio]);
   const rotulos = useMemo<Rotulo[]>(() => {
     if (!territorio || !enMapa || !valores || !visto || !serie) return [];
     const { regiones, municipios } = territorio;
     const lista: Rotulo[] = [];
-    const poner = (i: number, tenue = false) => lista.push({ clave: `m${i}`, ancla: { municipio: i }, titulo: municipios.nombre[i], valor: tenue ? undefined : cifraDe(i), tenue });
+    const nombres = region === null ? unicos : municipios.nombre;
+    const poner = (i: number, tenue = false) => lista.push({ clave: `m${i}`, ancla: { municipio: i }, titulo: nombres[i], valor: tenue ? undefined : cifraDe(i), tenue });
     if (elegido !== null) poner(elegido);
     if (porRegiones) {
       serie.regiones[k].map((v, r) => ({ v, r })).filter((x) => x.v !== null && pasa(x.v)).sort((a, b) => b.v! - a.v!)
@@ -193,7 +204,7 @@ const Mapas: Vista = ({ lang }) => {
         .slice(0, 26).forEach((i) => poner(i, true));
     }
     return lista;
-  }, [territorio, enMapa, valores, visto, serie, k, elegido, region, porRegiones, conBarras, cabecera, pasa, cifraDe, ultimos, lang]);
+  }, [territorio, unicos, enMapa, valores, visto, serie, k, elegido, region, porRegiones, conBarras, cabecera, pasa, cifraDe, ultimos, lang]);
 
   // ── Moverse ─────────────────────────────────────────────────────────────
   /** Abre un lugar y dice si cambió algo. */
@@ -233,7 +244,10 @@ const Mapas: Vista = ({ lang }) => {
   }, [enMapa, serie, porRegiones, region, territorio, k]);
   const cuantos = !territorio ? 0 : porRegiones ? territorio.regiones.length : region === null ? regionDe.length : territorio.regiones[region].hasta - territorio.regiones[region].desde;
   const valorSenalado = senalado !== null && enMapa && Number.isFinite(enMapa[senalado]) ? enMapa[senalado] : elegido !== null && enMapa && Number.isFinite(enMapa[elegido]) ? enMapa[elegido] : null;
-  const p = PAISES[e.pais];
+  const [uno, varios] = p.unidad[lang];
+  const [laRegion, lasRegiones] = p.region[lang];
+  // el del mapa que se ve, no el que se acaba de pedir
+  const aLaDerecha = !!pais && !!PAISES[pais].aLaDerecha;
   const sinLlegar = (clase: string, role?: 'alert') => (
     <p role={role} className={clase}>
       {es ? 'No llegaron los datos.' : 'The data did not arrive.'}{' '}
@@ -252,17 +266,16 @@ const Mapas: Vista = ({ lang }) => {
     <div>
       <section className="relative isolate lg:h-[calc(100svh-4rem)] lg:min-h-[36rem]">
         <div className="relative z-30 grid gap-2.5 p-4 sm:grid-cols-2 lg:absolute lg:left-0 lg:right-[388px] lg:top-0 lg:grid-cols-[auto_minmax(11rem,22rem)_minmax(9rem,15rem)] lg:items-stretch lg:justify-start">
-          <h1 className="flex items-center gap-3 sm:col-span-2 lg:col-span-1 lg:mr-1">
-            {/* con la pantalla justa, el título les deja el lugar a los menús */}
-            <span className="font-display text-[2.1rem] leading-none lg:max-[1180px]:sr-only">{es ? 'Mapas de' : 'Maps of'}</span>
-            <span className="sr-only">{es ? 'Colombia y México por municipio' : 'Colombia and Mexico by municipality'}</span>
-            <Opciones
-              titulo={es ? 'País' : 'Country'}
-              valor={e.pais}
-              alCambiar={(x) => cambiar({ pais: x, r: null, m: null, a: null, i: CATALOGO[x].some((y) => y.id === e.i) ? e.i : 'poblacion' }, true)}
-              opciones={(['co', 'mx'] as const).map((x) => ({ valor: x, nombre: PAISES[x].nombre[lang] }))}
-            />
-          </h1>
+          <div className="flex items-stretch gap-3 sm:col-span-2 lg:col-span-1 lg:mr-1">
+            <h1 className="flex items-center">
+              {/* con la pantalla justa, el título les deja el lugar a los menús */}
+              <span className="font-display text-[2.1rem] leading-none lg:max-[1180px]:sr-only">{es ? 'Mapas de' : 'Maps of'}</span>
+              <span className="sr-only">{` ${enFrase(p, lang)} ${es ? 'por' : 'by'} ${uno}`}</span>
+            </h1>
+            <div className="min-w-0 flex-1 lg:w-[11.5rem] lg:flex-none">
+              <MenuPais lang={lang} pais={e.pais} alCambiar={(x) => { setCorriendo(false); cambiar({ pais: x, r: null, m: null, a: null, i: PAISES[x].indicadores.some((y) => y.id === e.i) ? e.i : 'poblacion' }, true); }} />
+            </div>
+          </div>
           <MenuIndicador lang={lang} pais={e.pais} indicador={indicador} alCambiar={(i) => { setCorriendo(false); cambiar({ i, a: null }); }} />
           <MenuRegion lang={lang} pais={e.pais} territorio={pais === e.pais ? territorio : null} region={region} alCambiar={(r) => ir(r, null)} />
         </div>
@@ -270,7 +283,7 @@ const Mapas: Vista = ({ lang }) => {
         <div className="relative h-[58svh] min-h-[22rem] lg:absolute lg:inset-0 lg:h-auto">
           <Mapa
             lang={lang}
-            territorio={territorio}
+            territorio={tierra}
             pintura={pintura}
             region={region}
             detalle={detalle}
@@ -284,29 +297,29 @@ const Mapas: Vista = ({ lang }) => {
             alElegir={alElegir}
             mando={mando}
             sinDatos={base.falla}
-            descripcion={es ? `Mapa en relieve de ${p.nombre.es} por ${porRegiones ? p.region.es : 'municipio'}: ${indicador.nombre.es}. La cifra de cada lugar sale al buscarlo por su nombre, y más abajo se descargan todas.`
-              : `Relief map of ${p.nombre.en} by ${porRegiones ? p.region.en : 'municipality'}: ${indicador.nombre.en}. Search for a place by name to get its figure; all of them can be downloaded further down.`}
+            descripcion={es ? `Mapa en relieve de ${enFrase(p, lang)} por ${porRegiones ? laRegion : uno}: ${indicador.nombre.es}. La cifra de cada lugar sale al buscarlo por su nombre, y más abajo se descargan todas.`
+              : `Relief map of ${enFrase(p, lang)} by ${porRegiones ? laRegion : uno}: ${indicador.nombre.en}. Search for a place by name to get its figure; all of them can be downloaded further down.`}
           />
           {base.falla && sinLlegar('glass absolute left-1/2 top-1/2 z-20 w-max max-w-[90%] -translate-x-1/2 -translate-y-1/2 rounded-xl px-5 py-4 text-center text-gray-200', 'alert')}
         </div>
 
         {serie && visto && escala && (
           <>
-            <div data-encima className="relative z-10 mx-4 mt-3 rounded-2xl lg:absolute lg:right-[400px] lg:top-[5.4rem] lg:mx-0 lg:mt-0 lg:w-[19.5rem] lg:bg-[#05070f]/72 lg:p-3 lg:backdrop-blur-sm">
+            <div data-encima className={`relative z-10 mx-4 mt-3 rounded-2xl lg:absolute lg:right-[400px] lg:mx-0 lg:mt-0 lg:w-[16.5rem] lg:bg-[#05070f]/72 lg:p-3 lg:backdrop-blur-sm min-[1700px]:w-[19.5rem] ${aLaDerecha ? 'lg:bottom-[10rem]' : 'lg:top-[5.4rem]'}`}>
               <p className="text-[14px] leading-snug text-gray-200">{visto.que[lang]}</p>
               {!visto.cuenta && (
                 <div className="mt-2.5">
-                  <Leyenda lang={lang} indicador={visto} escala={escala} tono={tono} valores={enVista} quien={porRegiones ? [p.region[lang], p.regiones[lang]] : es ? ['municipio', 'municipios'] : ['municipality', 'municipalities']} senalado={valorSenalado} rango={rango} alCambiar={setRango} sinDato={cuantos - enVista.length} />
+                  <Leyenda lang={lang} indicador={visto} escala={escala} tono={tono} valores={enVista} quien={porRegiones ? p.region[lang] : p.unidad[lang]} senalado={valorSenalado} rango={rango} alCambiar={setRango} sinDato={cuantos - enVista.length} />
                 </div>
               )}
             </div>
-            <div data-encima className="glass relative z-10 mx-4 mt-3 rounded-2xl px-3.5 py-3 lg:absolute lg:bottom-4 lg:left-4 lg:mx-0 lg:mt-0 lg:w-max lg:min-w-[21rem]">
+            <div data-encima className={`glass relative z-10 mx-4 mt-3 rounded-2xl px-3.5 py-3 lg:absolute lg:bottom-4 lg:mx-0 lg:mt-0 lg:w-max lg:min-w-[21rem] ${aLaDerecha ? 'lg:right-[460px]' : 'lg:left-4'}`}>
               {serie.anios.length > 1 && (
-                <Tiempo lang={lang} anios={serie.anios} k={k} alCambiar={(j) => { setCorriendo(false); cambiar({ a: serie.anios[j] }); }} corriendo={corriendo} alCorrer={correr} color={RAMPAS[tono][4]} proyecta={visto.proyecta} />
+                <Tiempo lang={lang} anios={serie.anios} k={k} alCambiar={(j) => { setCorriendo(false); cambiar({ a: serie.anios[j] }); }} corriendo={corriendo} alCorrer={correr} color={RAMPAS[tono][4]} proyecta={visto.proyecta} censos={visto.censos} />
               )}
               <div className={`flex flex-wrap items-center gap-1.5 ${serie.anios.length > 1 ? 'mt-2' : ''}`}>
                 {region === null && (
-                  <Opciones chico className={visto.cuenta ? 'max-sm:flex-1' : 'max-sm:basis-full'} titulo={es ? 'Qué se pinta' : 'What is painted'} valor={e.nivel} alCambiar={(nivel) => cambiar({ nivel })} opciones={[{ valor: 'municipios', nombre: es ? 'Municipios' : 'Municipalities' }, { valor: 'regiones', nombre: p.regiones[lang][0].toUpperCase() + p.regiones[lang].slice(1) }]} />
+                  <Opciones chico className={visto.cuenta ? 'max-sm:flex-1' : 'max-sm:basis-full'} titulo={es ? 'Qué se pinta' : 'What is painted'} valor={e.nivel} alCambiar={(nivel) => cambiar({ nivel })} opciones={[{ valor: 'municipios', nombre: mayuscula(varios) }, { valor: 'regiones', nombre: mayuscula(lasRegiones) }]} />
                 )}
                 {!visto.cuenta && (
                   <Opciones chico className="max-sm:flex-1" titulo={es ? 'Qué dice la altura' : 'What height shows'} valor={e.cifra ? 'cifra' : 'terreno'} alCambiar={(x) => cambiar({ cifra: x === 'cifra' })} opciones={[{ valor: 'terreno', nombre: es ? 'Relieve' : 'Terrain' }, { valor: 'cifra', nombre: es ? 'Cifra' : 'Value' }]} />
@@ -342,7 +355,7 @@ const Mapas: Vista = ({ lang }) => {
                 alIndicador={(i) => { setCorriendo(false); cambiar({ i, a: null }); }}
                 alAnio={(j) => { setCorriendo(false); cambiar({ a: serie.anios[j] }); }}
               >
-                <Buscador lang={lang} pais={e.pais} territorio={pais === e.pais ? territorio : null} peso={ultimos?.poblacion ? (i) => ultimos.poblacion.v[i] ?? 0 : null} alElegir={ir} />
+                <Buscador lang={lang} pais={e.pais} territorio={pais === e.pais ? territorio : null} tierra={tierra} gente={ultimos?.poblacion.v ?? null} alElegir={ir} />
               </Panel>
             ) : <p className="animate-pulse p-5 text-gray-400">{es ? 'Cargando las cifras…' : 'Loading the figures…'}</p>}
           </aside>
