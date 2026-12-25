@@ -1,6 +1,13 @@
-// Lo que comparten los dos juegos: pantalla completa dentro de la página, salir con
+// Lo que comparten los juegos: pantalla completa dentro de la página, salir con
 // "atrás" o con Escape, y los récords guardados en el navegador.
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+
+/** El segundo toque de un doble toque en "Salir" caería en lo que hay debajo: en el celular, el logo, que lleva al inicio. */
+function sinClics(ms: number) {
+  const parar = (ev: Event) => { ev.preventDefault(); ev.stopPropagation(); };
+  window.addEventListener('click', parar, true);
+  window.setTimeout(() => window.removeEventListener('click', parar, true), ms);
+}
 
 /** Mientras se juega, la página de atrás no se mueve ni se dibuja (ver .jugando en index.css). */
 export function useJuegoAbierto(marco: RefObject<HTMLElement | null>) {
@@ -42,16 +49,20 @@ export function useJuegoAbierto(marco: RefObject<HTMLElement | null>) {
     setAbierto(true);
   }, []);
   const cerrar = useCallback(() => {
+    sinClics(450);
     if (puesto.current) window.history.back();
     else setAbierto(false);
   }, []);
   return { abierto, abrir, cerrar };
 }
 
+/** Lo guardado en el navegador; lo que falte o no sea del mismo tipo que en `vacio` queda como en `vacio`. */
 export function leerGuardado<T extends object>(clave: string, vacio: T): T {
   try {
     const x: unknown = JSON.parse(localStorage.getItem(clave) ?? 'null');
-    return x && typeof x === 'object' ? { ...vacio, ...x } : vacio;
+    if (!x || typeof x !== 'object') return vacio;
+    const sirve = ([k, v]: [string, unknown]) => v !== null && typeof v === typeof (vacio as Record<string, unknown>)[k] && (typeof v !== 'number' || Number.isFinite(v));
+    return { ...vacio, ...Object.fromEntries(Object.entries(x).filter(sirve)) };
   } catch { return vacio; }
 }
 export const guardarEn = (clave: string, valor: object) => {

@@ -361,7 +361,7 @@ export default function JuegoHorno({ lang, pedida, alPedir }: {
               <p className="min-w-0 truncate text-sm text-gray-300">{paso === 'misiones' ? (es ? 'Misiones' : 'Missions') : mision.titulo[lang]}</p>
               <span className="ml-auto flex items-center gap-1">
                 <button type="button" onClick={verMisiones} className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-sm font-semibold transition-colors hover:bg-white/10"><ListChecks size={17} /> <span className="hidden sm:inline">{es ? 'Misiones' : 'Missions'}</span></button>
-                <button type="button" onClick={() => setSuena(sonido.current?.cambiar() ?? false)} aria-pressed={suena} aria-label={suena ? (es ? 'Quitar el sonido' : 'Mute') : (es ? 'Poner el sonido' : 'Unmute')} className="rounded-full p-2 transition-colors hover:bg-white/10">{suena ? <Volume2 size={18} /> : <VolumeX size={18} />}</button>
+                <button type="button" onClick={() => setSuena(sonido.current?.cambiar() ?? false)} aria-label={suena ? (es ? 'Quitar el sonido' : 'Mute') : (es ? 'Poner el sonido' : 'Unmute')} className="rounded-full p-2 transition-colors hover:bg-white/10">{suena ? <Volume2 size={18} /> : <VolumeX size={18} />}</button>
               </span>
             </header>
 

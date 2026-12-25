@@ -9,6 +9,7 @@ import Flotante from './Flotante';
 import { FondoEspacial } from './FondoEspacial';
 import Pie from './Pie';
 import { irA, planetaDeProyecto } from './espacio3d/destinos';
+import { Movimiento } from './movimiento';
 import { traer, vista } from './paginas';
 import { FICHAS, Navegar, SITIO, direccion, leerLugar, type Idioma, type Lugar } from './rutas';
 
@@ -160,12 +161,13 @@ export default function App({ inicial }: { inicial: Lugar }) {
   useEffect(() => guardar('nave', nave ? 'on' : 'off'), [nave]);
 
   const Vista = vista(lugar.pagina);
+  const alternar = () => setMovimiento((m) => !m);
 
   return (
     <Navegar.Provider value={ir}>
       <MotionConfig reducedMotion={movimiento ? 'never' : 'always'}>
         {/* los juegos y los mapas traen lo suyo y al leer una nota la nave pasaría por encima del texto */}
-        <FondoEspacial nave={nave && !['horno', 'nave', 'mapas'].includes(lugar.pagina) && !lugar.nota} calma={lugar.pagina === 'notas' || lugar.pagina === 'mapas'} />
+        <FondoEspacial nave={nave && !['horno', 'nave', 'mundo', 'mapas'].includes(lugar.pagina) && !lugar.nota} calma={lugar.pagina === 'notas' || lugar.pagina === 'mapas'} />
         <div className="min-h-screen text-brand-white selection:bg-brand selection:text-white">
           <a href="#contenido" onClick={(ev) => { ev.preventDefault(); document.getElementById('contenido')?.focus(); }} className="sr-only focus:not-sr-only focus:fixed! focus:left-4 focus:top-3 focus:z-[60] focus:rounded-full focus:bg-white focus:px-5! focus:py-2.5! focus:text-sm focus:font-semibold focus:text-gray-900">
             {lang === 'es' ? 'Saltar al contenido' : 'Skip to content'}
@@ -175,12 +177,14 @@ export default function App({ inicial }: { inicial: Lugar }) {
             lang={lang}
             onIdioma={() => setLang((l) => (l === 'es' ? 'en' : 'es'))}
             movimiento={movimiento}
-            onMovimiento={() => setMovimiento((m) => !m)}
+            onMovimiento={alternar}
             nave={nave}
             onNave={() => setNave((n) => !n)}
           />
           <main id="contenido" tabIndex={-1} className={`outline-none! ${lugar.pagina === 'home' ? '' : 'pt-16'}`}>
-            {Vista && <Aviso lang={lang} lugar={lugar}><Vista lang={lang} lugar={lugar} /></Aviso>}
+            <Movimiento.Provider value={{ va: movimiento, cambiar: alternar }}>
+              {Vista && <Aviso lang={lang} lugar={lugar}><Vista lang={lang} lugar={lugar} /></Aviso>}
+            </Movimiento.Provider>
           </main>
           <Pie lang={lang} />
           <Flotante lang={lang} lugar={lugar} />

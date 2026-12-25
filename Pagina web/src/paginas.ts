@@ -16,6 +16,7 @@ const TRAER: Record<Pagina, () => Promise<{ default: Vista }>> = {
   publicaciones: () => import('./Conocimiento'),
   horno: () => import('./juegos/AltoHorno'),
   nave: () => import('./juegos/NaveEspacial'),
+  mundo: () => import('./juegos/Habitantes'),
 };
 const listas: Partial<Record<Pagina, Vista>> = {};
 

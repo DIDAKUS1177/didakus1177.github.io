@@ -2,7 +2,7 @@
 // plano y dispara hacia el fondo. Aquí están las rocas, los disparos, los jefes, la cámara
 // y los controles. Los textos y los menús están en Juego.tsx.
 import * as THREE from 'three';
-import { crearRender, preparar as compilar, prepararEntorno, vigilarVista } from '../../espacio3d/comun';
+import { crearNitidez, crearRender, preparar as compilar, prepararEntorno, vigilarVista } from '../../espacio3d/comun';
 import { crearNave } from '../../espacio3d/nave';
 import { geometriaRoca } from '../../espacio3d/rocas';
 import { crearEfectos } from './efectos';
@@ -1109,7 +1109,7 @@ export function crearJuegoNave({ contenedor, avisar, contar, sonar, zumbar, paus
     render.render(escena, camara);
   };
   let cuadro = 0, previo = 0, visto = true, listo = false, muerto = false;
-  let lentos = 0, medidos = 0;
+  const nitidez = crearNitidez(densidad, { piso: 0.75, lento: 0.0235, cuadros: 80 }, (d) => { densidad = d; render.setPixelRatio(d); medir(); });
   const corre = () => listo && !muerto && visto && !document.hidden && (fase === 'portada' ? !pausado() : !enPausa);
   const bucle = (ahora: number) => {
     cuadro = 0;
@@ -1117,19 +1117,15 @@ export function crearJuegoNave({ contenedor, avisar, contar, sonar, zumbar, paus
     const real = (ahora - previo) / 1000;
     previo = ahora;
     const dt = entre(real, 0.001, 0.045);
+    nitidez.cuadro(real);                    // antes de pintar: cambiar la nitidez borra el lienzo
     avanzar(dt);
     verDesde(dt);
     pintar();
-    // si el equipo no alcanza, se baja un poco la nitidez
-    if (real < 0.2) { medidos++; lentos += real; }
-    if (medidos >= 80) {
-      if (lentos / medidos > 0.0235 && densidad > 0.75) { densidad = Math.max(0.75, densidad * 0.82); render.setPixelRatio(densidad); medir(); }
-      medidos = lentos = 0;
-    }
     cuadro = requestAnimationFrame(bucle);
   };
-  const arrancar = () => { if (!cuadro && corre()) { previo = performance.now(); medidos = lentos = 0; cuadro = requestAnimationFrame(bucle); } };
-  const quieta = () => { if (listo && !muerto) { verDesde(0); pintar(); } };
+  const nitidezDeCero = (otraCosa = false) => { if (nitidez.deCero(otraCosa)) { verDesde(0); pintar(); } };
+  const arrancar = () => { if (!cuadro && corre()) { previo = performance.now(); nitidezDeCero(); cuadro = requestAnimationFrame(bucle); } };
+  const quieta = () => { if (listo && !muerto) { nitidez.deCero(); verDesde(0); pintar(); } };
 
   const ojoTamano = new ResizeObserver(() => { medir(); if (!cuadro) quieta(); });
   const dejarDeVer = vigilarVista(contenedor, (v) => { visto = v; if (v) arrancar(); });
@@ -1210,10 +1206,17 @@ export function crearJuegoNave({ contenedor, avisar, contar, sonar, zumbar, paus
       enPausa = false;
       ponerFase('viaje');
       encuadrar();
+      if (desdeCero) nitidezDeCero(true);
       sonar('salto');
       arrancar();
     },
-    empezar: () => { if (fase !== 'llegada') return; cambiada = false; ponerFase(GALAXIAS[galaxia].jefe ? 'campo' : 'agujero'); },
+    empezar: () => {
+      if (fase !== 'llegada') return;
+      cambiada = false;
+      const { jefe: hayJefe } = GALAXIAS[galaxia];
+      ponerFase(hayJefe ? 'campo' : 'agujero');
+      if (!hayJefe) nitidezDeCero(true);     // el agujero negro le pesa a la tarjeta de video, no al procesador
+    },
     arma: (i) => { arma = entre(i, 0, ARMAS.length - 1); contarTodo(true); },
     pausa: (si) => { enPausa = si; soltarTodo(); if (si) { zumbar(0, 0); quieta(); } else arrancar(); },
     destruir: () => {

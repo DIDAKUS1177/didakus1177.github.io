@@ -1,5 +1,11 @@
 @import "tailwindcss";
 
+/* Para el juego de los habitantes, que tiene que caber también en un celular acostado: la ficha va de lado,
+   y se aprieta cuando hay poca altura. */
+@custom-variant lado { @media (width >= 64rem), (width >= 48rem) and (orientation: landscape), (width >= 35rem) and (height <= 480px) { @slot; } }
+@custom-variant bajo (@media (height <= 640px));
+@custom-variant acostado (@media (height <= 480px));
+
 @theme {
   --font-sans: "Outfit", "Outfit de paso", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Instrument Serif", "Serif de paso", Georgia, "Times New Roman", serif;
@@ -396,6 +402,18 @@ html.jugando .fondo-espacial { display: none; }
   background: #fff; box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.12);
 }
 .mando::-moz-range-thumb { width: 17px; height: 17px; border: 0; border-radius: 99px; background: #fff; }
+
+/* Los nombres sobre el globo del juego del mundo. La escena los corre y los prende. */
+.rotulo-mundo {
+  position: absolute; left: 0; top: 0; padding: 0 6px 1px; border-radius: 6px; background: rgba(5, 7, 15, 0.62);
+  opacity: 0; white-space: nowrap; will-change: transform;
+}
+.rotulo-mundo.pais { font-size: 13.5px; font-weight: 600; letter-spacing: 0.02em; }
+.rotulo-mundo.ciudad { font-size: 12.5px; font-weight: 500; color: #ffdcb0; }
+.rotulo-mundo.numero {
+  display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border-radius: 50%;
+  background: #05070f; border: 1.5px solid #9fd2ff; font-size: 13.5px; font-weight: 600;
+}
 
 /* El botón que hay que oprimir ya */
 @keyframes llama-la-atencion { 0%, 100% { box-shadow: 0 0 0 0 rgba(75, 227, 173, 0.65); } 60% { box-shadow: 0 0 0 14px rgba(75, 227, 173, 0); } }

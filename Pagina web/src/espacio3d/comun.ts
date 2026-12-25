@@ -142,6 +142,61 @@ export function crearMedidor() {
   return medidor;
 }
 
+/**
+ * Si el equipo no alcanza a dibujar, baja la nitidez de a poco. Primero prueba si eso sirve, de ida y vuelta: la baja, la
+ * devuelve y mira si otra vez va más lento. No sirve cuando lo que falta es procesador, ni en los celulares que no pasan de
+ * 30 cuadros por segundo para cuidar la batería: ahí solo se vería borroso. `cuadro` se llama cada vez que se pinta, con
+ * los segundos que pasaron desde la vez anterior.
+ */
+export function crearNitidez(
+  densidad: number, { piso, lento, cuadros }: { piso: number; lento: number; cuadros: number }, poner: (densidad: number) => void,
+) {
+  const deFabrica = lento;
+  let medidos = 0, suma = 0, sirve = false, descansa = 0, reposo = 6;
+  /** Lo que tardaba un cuadro antes de probar, con qué nitidez, y lo que tardó con menos. */
+  let prueba: { antes: number; densidad: number; baja?: number } | null = null;
+  const cambiar = (d: number) => { densidad = d; poner(d); };
+  return {
+    cuadro: (paso: number) => {
+      if (paso > 0.2) return;                        // la página estuvo quieta
+      suma += paso;
+      if (++medidos < cuadros) return;
+      const media = suma / medidos;
+      medidos = suma = 0;
+      if (prueba) {
+        const { antes, densidad: previa, baja } = prueba;
+        if (!baja) {
+          cambiar(previa);
+          if (media < 0.85 * antes) { prueba.baja = media; return; }
+          // con menos píxeles sigue en 30 por segundo: el tope es del equipo, y desde ahí lento es ir más despacio que eso
+          if (media > 0.031 && media < 0.0355) lento = 0.0355;
+        }
+        prueba = null;
+        sirve = !!baja && baja < 0.85 * media;
+        if (sirve) cambiar(Math.max(piso, previa * 0.82));
+        else descansa = reposo *= 4;                 // lo que falta es procesador: se vuelve a probar cada vez más tarde
+      } else if (descansa > 0) descansa--;
+      else if (media > lento && densidad > piso) {
+        if (!sirve) prueba = { antes: media, densidad };
+        cambiar(Math.max(piso, densidad * (sirve ? 0.82 : 0.6)));
+      }
+    },
+    /**
+     * Cuando el movimiento se detiene: olvida lo medido y, si estaba probando, devuelve la nitidez. Con `otraCosa`, porque
+     * lo que se dibuja ya no pesa lo mismo, vuelve a probar sin esperar. Dice si cambió la nitidez: eso borra el lienzo.
+     */
+    deCero: (otraCosa = false) => {
+      if (otraCosa) { descansa = 0; reposo = 6; lento = deFabrica; }
+      medidos = suma = 0;
+      const previa = prueba?.densidad ?? densidad;
+      prueba = null;
+      if (previa === densidad) return false;
+      cambiar(previa);
+      return true;
+    },
+  };
+}
+
 /** Avisa cuando el elemento entra o sale de la vista, siempre con el dato más reciente. */
 export function vigilarVista(el: Element, avisar: (visto: boolean) => void, opciones?: IntersectionObserverInit) {
   const ojo = new IntersectionObserver((datos) => avisar(datos[datos.length - 1].isIntersecting), opciones);

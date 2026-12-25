@@ -20,10 +20,11 @@ const ORIGEN: Record<Pagina, string> = {
   publicaciones: 'src/Conocimiento.tsx',
   horno: 'src/juegos/AltoHorno.tsx',
   nave: 'src/juegos/NaveEspacial.tsx',
+  mundo: 'src/juegos/Habitantes.tsx',
 };
 
 /** Imagen que se ve al compartir el enlace, en public/tarjetas. */
-const TARJETA: Partial<Record<Pagina, string>> = { projects: 'proyectos', resume: 'curriculum', datalab: 'datalab', mapas: 'mapas', notas: 'notas', horno: 'alto-horno', nave: 'nave' };
+const TARJETA: Partial<Record<Pagina, string>> = { projects: 'proyectos', resume: 'curriculum', datalab: 'datalab', mapas: 'mapas', notas: 'notas', horno: 'alto-horno', nave: 'nave', mundo: 'mundo' };
 
 export const LUGARES: Lugar[] = [
   ...(Object.keys(FICHAS) as Pagina[]).map((pagina) => ({ pagina })),
@@ -44,8 +45,8 @@ export async function escribir(lugar: Lugar) {
   // lo que leen los buscadores, además del texto
   const datos = nota
     ? { '@type': 'TechArticle', headline: nota.es.titulo, description: nota.es.resumen, about: TEMAS[nota.tema].es, url, image: tarjeta, inLanguage: ['es', 'en'], timeRequired: `PT${nota.minutos}M`, author: autor }
-    : lugar.pagina === 'horno' || lugar.pagina === 'nave'
-      ? { '@type': 'VideoGame', name: titulo.split(':')[0], description: descripcion, url, image: tarjeta, inLanguage: ['es', 'en'], gamePlatform: 'Navegador web', isAccessibleForFree: true, author: autor }
+    : ['horno', 'nave', 'mundo'].includes(lugar.pagina)
+      ? { '@type': 'VideoGame', name: titulo.split(/:|(?<=\?) /)[0], description: descripcion, url, image: tarjeta, inLanguage: ['es', 'en'], gamePlatform: 'Navegador web', isAccessibleForFree: true, author: autor }
       : lugar.pagina === 'mapas'
         ? { '@type': 'WebApplication', name: titulo.split(':')[0], description: descripcion, url, image: tarjeta, inLanguage: ['es', 'en'], applicationCategory: 'EducationalApplication', operatingSystem: 'Navegador web', isAccessibleForFree: true, author: autor }
         : undefined;

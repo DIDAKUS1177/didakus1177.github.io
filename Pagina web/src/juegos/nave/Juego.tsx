@@ -265,7 +265,7 @@ export default function JuegoNave({ lang, pedida }: {
                 </p>
                 <span className="pointer-events-auto flex items-center gap-1">
                   {volando && <button type="button" onClick={() => pausar(!pausa)} aria-label={pausa ? t.seguir : t.pausa} className="cursor-pointer rounded-full p-2 transition-colors hover:bg-white/10">{pausa ? <Play size={18} /> : <Pause size={18} />}</button>}
-                  <button type="button" onClick={() => setSuena(sonido.current?.cambiar() ?? false)} aria-pressed={suena} aria-label={suena ? t.silencio : t.volumen} className="cursor-pointer rounded-full p-2 transition-colors hover:bg-white/10">{suena ? <Volume2 size={18} /> : <VolumeX size={18} />}</button>
+                  <button type="button" onClick={() => setSuena(sonido.current?.cambiar() ?? false)} aria-label={suena ? t.silencio : t.volumen} className="cursor-pointer rounded-full p-2 transition-colors hover:bg-white/10">{suena ? <Volume2 size={18} /> : <VolumeX size={18} />}</button>
                 </span>
               </div>
               {volando && (

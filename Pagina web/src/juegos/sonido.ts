@@ -14,13 +14,15 @@ export function crearSonido() {
   const fondos = new Map<string, { gana: GainNode; filtro: BiquadFilterNode; quitar: () => void }>();
   let quitarMusica: (() => void) | null = null;
   let suena = true;
+  let jugando = false;                                       // entre despertar y dormir
   try { suena = localStorage.getItem(CLAVE) !== 'off'; } catch { /* sin almacenamiento */ }
 
   const armar = () => {
     if (ctx) return ctx;
     const Audio = window.AudioContext;
     if (!Audio) return null;
-    ctx = new Audio();
+    try { ctx = new Audio(); } catch { return null; }       // el navegador solo deja abrir unos cuantos: se juega sin sonido
+    document.addEventListener('visibilitychange', alEsconder);
     salida = ctx.createGain();
     salida.gain.value = suena ? 0.55 : 0;
     const limite = ctx.createDynamicsCompressor();          // para que juntos no saturen
@@ -30,6 +32,9 @@ export function crearSonido() {
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     return ctx;
   };
+  const seguir = () => { ctx?.resume().catch(() => { /* todavía no lo deja sonar */ }); };
+  /** Con la página escondida se calla. */
+  const alEsconder = () => { if (!jugando) return; if (document.hidden) void ctx?.suspend(); else seguir(); };
   const listo = () => (suena && ctx && ctx.state === 'running' ? ctx : null);
 
   const ruido = ({ dura, gana, tipo = 'bandpass', f = 1000, hasta, q = 1, sube = 0.01, en = 0 }: Ruidito) => {
@@ -170,8 +175,8 @@ export function crearSonido() {
   return {
     ruido, tono, fondo, musica,
     /** Hay que llamarla desde un clic: el navegador no deja sonar nada antes. */
-    despertar: () => { void armar()?.resume(); },
-    dormir: () => { quitarMusica?.(); quitarMusica = null; fondos.forEach((x) => x.quitar()); fondos.clear(); void ctx?.suspend(); },
+    despertar: () => { jugando = true; armar(); seguir(); },
+    dormir: () => { jugando = false; quitarMusica?.(); quitarMusica = null; fondos.forEach((x) => x.quitar()); fondos.clear(); void ctx?.suspend(); },
     suena: () => suena,
     cambiar: () => {
       suena = !suena;
@@ -179,6 +184,6 @@ export function crearSonido() {
       if (ctx && salida) salida.gain.setTargetAtTime(suena ? 0.55 : 0, ctx.currentTime, 0.03);
       return suena;
     },
-    destruir: () => { quitarMusica?.(); quitarMusica = null; fondos.clear(); void ctx?.close(); ctx = null; },
+    destruir: () => { document.removeEventListener('visibilitychange', alEsconder); quitarMusica?.(); quitarMusica = null; fondos.clear(); void ctx?.close(); ctx = null; },
   };
 }

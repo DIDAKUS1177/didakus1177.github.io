@@ -5,7 +5,7 @@
 import { createContext, useContext } from 'react';
 
 export type Idioma = 'es' | 'en';
-export type Pagina = 'home' | 'projects' | 'resume' | 'datalab' | 'mapas' | 'notas' | 'publicaciones' | 'horno' | 'nave';
+export type Pagina = 'home' | 'projects' | 'resume' | 'datalab' | 'mapas' | 'notas' | 'publicaciones' | 'horno' | 'nave' | 'mundo';
 /** Una página y, si hace falta, la nota abierta, el punto de la página al que se va o lo que
  *  se le pide en la dirección (`pais=mx` en los mapas, `tema=economia` en las notas). */
 export type Lugar = { pagina: Pagina; nota?: string; ancla?: string; consulta?: string };
@@ -22,6 +22,7 @@ const CAMINOS: Record<Pagina, string> = {
   publicaciones: '/publicaciones',
   horno: '/juegos/alto-horno',
   nave: '/juegos/nave',
+  mundo: '/juegos/mundo',
 };
 const PAGINAS = Object.keys(CAMINOS) as Pagina[];
 
@@ -130,6 +131,16 @@ export const FICHAS: Record<Pagina, Record<Idioma, { titulo: string; descripcion
     en: {
       titulo: 'Galaxy to galaxy: a 3D spaceship game with real facts about the universe',
       descripcion: 'Cross six galaxies that exist, break asteroids with five weapons and take apart planets copied from real worlds. Every fact has its source. Play it in the browser, on a computer or a phone.',
+    },
+  },
+  mundo: {
+    es: {
+      titulo: '¿Cuántos habitantes hay en el recuadro? Juego en 3D con la población del mundo',
+      descripcion: 'Un recuadro cae al azar en algún lugar del mundo y tú calculas cuánta gente vive adentro. Con la población de 2025 según la Comisión Europea, kilómetro a kilómetro. Se juega en el navegador, en computador o celular.',
+    },
+    en: {
+      titulo: 'How many people live in the box? A 3D game with the population of the world',
+      descripcion: 'A box lands at random somewhere in the world and you estimate how many people live inside. With the 2025 population according to the European Commission, kilometer by kilometer. Play it in the browser, on a computer or a phone.',
     },
   },
 };

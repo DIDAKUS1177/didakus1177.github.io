@@ -148,6 +148,22 @@ const nave: Hacer = (n, azar) => {
   return o.cerrar();
 };
 
+/** Juego de los habitantes: el globo, un recuadro y la gente de adentro, en torres de luz. */
+const mundo: Hacer = (n, azar) => {
+  const o = obra(n, azar);
+  const R = 1.36;
+  const en = (lon: number, lat: number, r = R): V => [r * cos(lat) * sin(lon), r * sin(lat), r * cos(lat) * cos(lon)];
+  [-0.95, -0.48, 0, 0.48, 0.95].forEach((lat) => o.mas(2.6 * cos(lat), () => en(azar() * TAU, lat), { tono: AZUL, brillo: 0.75, tam: 0.7 }));
+  for (let k = 0; k < 5; k++) o.mas(1.7, () => en((k * PI) / 5, azar() * TAU), { tono: AZUL, brillo: 0.75, tam: 0.7 });
+  // el recuadro va del lado que mira la miniatura
+  const [oeste, este, sur, norte] = [-0.98, 0.08, -0.02, 0.86];
+  [sur, norte].forEach((lat) => o.mas(1.5, () => en(oeste + azar() * (este - oeste), lat, R + 0.03), { tono: BLANCO, brillo: 1, tam: 1 }));
+  [oeste, este].forEach((lon) => o.mas(1.5, () => en(lon, sur + azar() * (norte - sur), R + 0.03), { tono: BLANCO, brillo: 1, tam: 1 }));
+  ([[-0.68, 0.56, 0.42], [-0.32, 0.3, 0.62], [-0.72, 0.2, 0.2], [-0.16, 0.62, 0.25]] as const)
+    .forEach(([lon, lat, alto]) => o.mas(0.5 + alto * 2.2, () => en(lon + (azar() - 0.5) * 0.09, lat + (azar() - 0.5) * 0.09, R + azar() * alto), { tono: FUEGO, brillo: 1 }));
+  return o.cerrar();
+};
+
 /** Quién soy: una persona con casco de obra. */
 const persona: Hacer = (n, azar) => {
   const o = obra(n, azar);
@@ -171,5 +187,5 @@ const hoja: Hacer = (n, azar) => {
   return o.cerrar();
 };
 
-export const MINIATURAS = { sistema, aplicacion, pasos, mensaje, relieve, recta, libro, horno, nave, persona, hoja };
+export const MINIATURAS = { sistema, aplicacion, pasos, mensaje, relieve, recta, libro, horno, nave, mundo, persona, hoja };
 export type FiguraIndice = keyof typeof MINIATURAS;

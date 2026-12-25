@@ -58,6 +58,7 @@ export const GRUPOS: Grupo[] = [
     destinos: [
       { a: { pagina: 'horno' }, figura: 'horno', nombre: { es: 'Alto horno', en: 'Blast furnace' }, dice: { es: 'Arma la carga y saca el hierro', en: 'Build the charge and tap the iron' } },
       { a: { pagina: 'nave' }, figura: 'nave', nombre: { es: 'Nave espacial', en: 'Spaceship' }, dice: { es: 'Seis galaxias y cinco armas', en: 'Six galaxies and five weapons' } },
+      { a: { pagina: 'mundo' }, figura: 'mundo', nombre: { es: 'Habitantes', en: 'World population' }, dice: { es: 'Adivina cuántos viven en el recuadro', en: 'Guess how many live in the box' } },
     ],
   },
   {
