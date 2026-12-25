@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { crearNitidez, crearRender, preparar as compilar, prepararEntorno, vigilarVista } from '../../espacio3d/comun';
 import { crearNave } from '../../espacio3d/nave';
 import { geometriaRoca } from '../../espacio3d/rocas';
+import { crearBanderas } from './banderas';
 import { crearEfectos } from './efectos';
 import { crearAgujero, crearGalaxia, type Galaxia3D } from './galaxias';
 import { ARMAS, GALAXIAS, SUELTA, type TipoRoca } from './niveles';
@@ -45,6 +46,8 @@ type Montaje = {
 type Roca = {
   tipo: TipoRoca; mat: Material; geo: number; p: THREE.Vector3; v: THREE.Vector3; eje: THREE.Vector3; w: number; g: number;
   r: number; vida: number; luz: number; cometa: boolean; hijos: number; enemiga: boolean; viva: boolean;
+  /** Si lleva la bandera de Didakus, el momento de su ondeo. */
+  bandera: number | null;
 };
 type Disparo = { p: THREE.Vector3; v: THREE.Vector3; t: number; dano: number; tipo: 0 | 1 | 2; roca: Roca | null; bala: Bala | null; vivo: boolean };
 type Bala = { p: THREE.Vector3; v: THREE.Vector3; r: number; dano: number; vida: number; c: THREE.Color; aspecto: 'luz' | 'astilla'; sigue: number; t: number; espera: number; viva: boolean };
@@ -152,6 +155,18 @@ export function crearJuegoNave({ contenedor, avisar, contar, sonar, zumbar, paus
     hielo: [instancia(piedra(401, 'hielo', 5), matHielo)],
     lava: [instancia(formas[2], matLava)],
   };
+  const banderas = crearBanderas(escena, guardar);
+  /** A qué altura queda arriba la superficie de cada forma: ahí se clava la bandera. */
+  const cimas = new Map(Object.values(mallas).flat().map(({ geometry: g }) => {
+    const { position: q } = g.attributes;
+    let mejor = 0, alto = 1;
+    for (let i = 0; i < q.count; i++) {
+      const recto = q.getY(i) / Math.hypot(q.getX(i), q.getY(i), q.getZ(i));
+      if (recto > mejor) { mejor = recto; alto = q.getY(i); }
+    }
+    return [g, alto - 0.05];
+  }));
+  const cimaDe = (x: Roca) => cimas.get(mallas[x.mat][x.geo].geometry) ?? 0.9;
   const rocas: Roca[] = [];
   const balas: Bala[] = [];
   const disparos: Disparo[] = [];
@@ -220,7 +235,7 @@ export function crearJuegoNave({ contenedor, avisar, contar, sonar, zumbar, paus
   let impulso = 0;                            // el salto entre galaxias, de 0 a 1
   let velocidad = 26;
   let temblor = 0;
-  let tNace = 0, tCometa = 3, tArco = 2, tChorro = 6, gigante = false;
+  let tNace = 0, tBandera = 0, tCometa = 3, tArco = 2, tChorro = 6, gigante = false;
   let puntos = 0, puntosAntes = 0, racha = 0, tRacha = 0;
   let escudo = 100, energia = 100, sinGolpe = 9, viva = true, aguante = 0;
   let arma = 0, tDisparo = 0, lado = 1, avisoEnergia = 0;
@@ -269,7 +284,7 @@ export function crearJuegoNave({ contenedor, avisar, contar, sonar, zumbar, paus
     const mat: Material = mas.mat ?? (tipo === 'M' ? 'metal' : tipo === 'H' ? 'hielo' : 'roca');
     const x: Roca = {
       tipo, mat, geo: Math.floor(Math.random() * mallas[mat].length), p: en.clone(), v: v.clone(), eje: V(azar(-1, 1), azar(-1, 1), azar(-1, 1)).normalize(),
-      w: azar(0.4, 1.8) / Math.sqrt(r), g: azar(0, 6), r, vida: vidaDe(r, tipo), luz: 0, cometa: false, hijos: r > 2.3 ? 3 : r > 1.35 ? 2 : 0, enemiga: false, viva: true, ...mas,
+      w: azar(0.4, 1.8) / Math.sqrt(r), g: azar(0, 6), r, vida: vidaDe(r, tipo), luz: 0, cometa: false, hijos: r > 2.3 ? 3 : r > 1.35 ? 2 : 0, enemiga: false, viva: true, bandera: null, ...mas,
     };
     rocas.push(x);
     return x;
@@ -300,6 +315,7 @@ export function crearJuegoNave({ contenedor, avisar, contar, sonar, zumbar, paus
     fx.romper(x.p, a1, 5 + x.r * 4, x.r, tinta);
     if (x.r > 1.9) { fx.onda(x.p, x.r * 4.2, 0.6, c); temblor = Math.max(temblor, 0.16 * x.r); fogonazo.position.copy(x.p); fogonazo.intensity = 60 * x.r; }
     sonar(x.r > 1.9 ? 'grande' : 'roca', x.r);
+    if (x.bandera !== null) banderas.soltar(x.p, x.eje, x.g, x.r, cimaDe(x), x.bandera, x.v);
     if (partir && x.hijos) {
       const total = x.hijos;
       for (let i = 0; i < total; i++) {
@@ -664,15 +680,18 @@ export function crearJuegoNave({ contenedor, avisar, contar, sonar, zumbar, paus
   const dureza = () => 1 + galaxia * 0.13;
   const sembrar = (dt: number, densidadRocas: number) => {
     tNace -= dt * densidadRocas;
+    tBandera -= dt;
     if (tNace <= 0) {
       tNace = azar(0.42, 0.8) / dureza();
       const u = Math.random();
-      const r = u < 0.5 ? azar(0.55, 0.95) : u < 0.85 ? azar(1.1, 1.8) : azar(2.3, 3.1);
+      // cada tanto, en vez de una mediana o una grande cualquiera, viene una con la bandera
+      const lleva = u >= 0.5 && tBandera <= 0;
+      const r = lleva ? azar(1.6, 2.8) : u < 0.5 ? azar(0.55, 0.95) : u < 0.85 ? azar(1.1, 1.8) : azar(2.3, 3.1);
       const alCentro = Math.random() < 0.3 ? 0.35 : 1.15;
       a1.set(azar(-1, 1) * lim.x * alCentro, azar(-1, 1) * lim.y * alCentro, FONDO_Z);
       a2.set(azar(-1.4, 1.4), azar(-1, 1), velocidad * azar(0.85, 1.2) - r * 1.2);
       if (alCentro > 1) { a2.x -= a1.x * 0.05; a2.y -= a1.y * 0.05; }
-      nacer(tipoAlAzar(), r, a1, a2);
+      if (nacer(tipoAlAzar(), r, a1, a2, lleva ? banderas.izar() : {}) && lleva) tBandera = azar(4.5, 7.5);
     }
     tCometa -= dt;
     if (tCometa <= 0) {
@@ -692,6 +711,7 @@ export function crearJuegoNave({ contenedor, avisar, contar, sonar, zumbar, paus
   };
   const moverRocas = (dt: number) => {
     const n: Record<Material, number[]> = { roca: [0, 0, 0], metal: [0, 0], hielo: [0], lava: [0] };
+    banderas.mover(dt);
     for (const x of rocas) {
       if (!x.viva) continue;
       x.p.addScaledVector(x.v, dt);
@@ -718,7 +738,9 @@ export function crearJuegoNave({ contenedor, avisar, contar, sonar, zumbar, paus
       n[x.mat][x.geo]++;
       m.setMatrixAt(i, m4.compose(x.p, q1.setFromAxisAngle(x.eje, x.g), esc.setScalar(x.r)));
       m.setColorAt(i, tinta.copy(TINTE[x.mat][x.tipo] ?? COLOR.blanco).multiplyScalar(1 + x.luz * 2.4));
+      if (x.bandera !== null) banderas.poner(x.p, x.eje, x.g, x.r, cimaDe(x), x.bandera);
     }
+    banderas.subir(tiempo);
     (Object.keys(mallas) as Material[]).forEach((k) => mallas[k].forEach((m, i) => { m.count = n[k][i]; m.instanceMatrix.needsUpdate = true; m.instanceColor!.needsUpdate = true; }));
   };
   const moverSueltos = (dt: number) => {
@@ -853,7 +875,7 @@ export function crearJuegoNave({ contenedor, avisar, contar, sonar, zumbar, paus
     fx.pintarCielo(render, G.cielo, n);
     crece = 0;
   };
-  const limpiar = () => { rocas.length = balas.length = disparos.length = sueltos.length = 0; bomba.viva = false; chorro = null; haz.visible = false; jefe.vivo = false; planeta.grupo.visible = false; };
+  const limpiar = () => { banderas.quitar(); rocas.length = balas.length = disparos.length = sueltos.length = 0; bomba.viva = false; chorro = null; haz.visible = false; jefe.vivo = false; planeta.grupo.visible = false; };
 
   // --- Un paso del mundo ------------------------------------------------------------------------------------------------------------------------------------------
   let cambiada = false;                        // la galaxia nueva se arma a mitad del salto
@@ -887,7 +909,7 @@ export function crearJuegoNave({ contenedor, avisar, contar, sonar, zumbar, paus
       sembrar(dt, 1);
       if (!gigante && tFase > G.campo * 0.5) {
         gigante = true;
-        nacer(n >= 2 ? 'M' : 'S', 4.6, a1.set(azar(-0.4, 0.4) * lim.x, azar(-0.3, 0.3) * lim.y, FONDO_Z), a2.set(0, 0, 22), { hijos: 4, vida: 44 + n * 7 });
+        nacer(n >= 2 ? 'M' : 'S', 4.6, a1.set(azar(-0.4, 0.4) * lim.x, azar(-0.3, 0.3) * lim.y, FONDO_Z), a2.set(0, 0, 22), { hijos: 4, vida: 44 + n * 7, ...banderas.izar() });
         contar('gigante');
       }
       if (tFase > G.campo) { ponerFase('llega'); jefe.vivo = false; planeta.vestir(G.jefe!.tipo, G.jefe!.corteza); planeta.grupo.visible = true; jefe.nucleo = jefe.max = G.jefe!.nucleo; jefe.suelta = 0; }
@@ -1196,6 +1218,7 @@ export function crearJuegoNave({ contenedor, avisar, contar, sonar, zumbar, paus
       huida = 0;
       jefe.avisado = false;
       tNace = 0.4;
+      tBandera = 1;
       tCometa = 7;
       tArco = 1.4;
       tChorro = 7;
@@ -1243,7 +1266,7 @@ export function crearJuegoNave({ contenedor, avisar, contar, sonar, zumbar, paus
   // para las pruebas, desde la consola
   (lienzo as unknown as { __juego: object }).__juego = {
     estado: () => ({
-      fase, tFase, galaxia, puntos, escudo, energia, arma, rocas: rocas.length, balas: balas.length, disparos: disparos.length, sueltos: sueltos.length, viva, huida, densidad,
+      fase, tFase, galaxia, puntos, escudo, energia, arma, rocas: rocas.length, balas: balas.length, disparos: disparos.length, sueltos: sueltos.length, viva, huida, densidad, banderas: banderas.cuantas(),
       nucleo: jefe.nucleo, sueltas: planeta.sueltas(), llamadas: render.info.render.calls, triangulos: render.info.render.triangles, x: p.x, y: p.y, lim: { ...lim }, elementos,
     }),
     dibujar: (dt: number, veces = 1) => { for (let i = 0; i < veces; i++) avanzar(dt); verDesde(dt); pintar(); },
