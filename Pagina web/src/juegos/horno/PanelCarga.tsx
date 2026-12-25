@@ -1,8 +1,10 @@
 // Donde se arma la carga: cuánto va de cada material, el viento y el balance que resulta.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Flame, Lock, Minus, Plus, RotateCcw, Ruler } from 'lucide-react';
 import { porciento } from '../../cifra';
 import type { Idioma } from '../../rutas';
+import BalanceEnergia from './BalanceEnergia';
+import DiagramaEllingham from './DiagramaEllingham';
 import { ANALISIS, CARGAS, calcular, type Especie, type MaterialId, type Receta, type Viento } from './balance';
 import { FICHAS_MATERIAL, ORDEN } from './materiales';
 import type { Mision } from './misiones';
@@ -43,13 +45,20 @@ export default function PanelCarga({ lang, mision, receta, viento, elegida, onEl
 }) {
   const es = lang === 'es';
   const [ver, setVer] = useState(false);
+  const [cual, setCual] = useState<'masa' | 'energia' | 'ellingham'>('masa');
+  const lista = useRef<HTMLDivElement>(null);
+  const balance = useRef<HTMLDivElement>(null);
+  // los balances quedan al final de la lista: al abrirlos, se suben hasta que se vean
+  useEffect(() => {
+    if (ver && lista.current && balance.current) lista.current.scrollBy({ top: balance.current.getBoundingClientRect().top - lista.current.getBoundingClientRect().top - 12, behavior: 'smooth' });
+  }, [ver, cual]);
   const r = calcular(receta, viento);
   // primero lo que se puede mover
   const visibles = [...ORDEN.filter((m) => mision.libres.includes(m)), ...ORDEN.filter((m) => !mision.libres.includes(m) && receta[m] > 0)];
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-3 sm:px-5">
+      <div ref={lista} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-3 sm:px-5">
         <div className="flex items-center justify-between py-3">
           <h3 className="text-[15px] font-semibold">{es ? 'Una carga lleva' : 'One charge holds'}</h3>
           <button type="button" onClick={onReponer} className="inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs font-medium text-gray-400 transition-colors hover:bg-white/10 hover:text-white">
@@ -130,12 +139,24 @@ export default function PanelCarga({ lang, mision, receta, viento, elegida, onEl
           </div>
         )}
 
-        {ver && r && <Tabla lang={lang} receta={receta} viento={viento} />}
+        {ver && r && (
+          <div ref={balance} className="entra mt-5">
+            <div role="group" aria-label={es ? 'Qué balance ver' : 'Which balance to see'} className="mb-4 grid grid-cols-3 gap-1 rounded-full bg-white/8 p-1 text-[13px] font-semibold">
+              {([['masa', es ? 'De masa' : 'Mass'], ['energia', es ? 'De energía' : 'Energy'], ['ellingham', 'Ellingham']] as const).map(([k, t]) => (
+                <button key={k} type="button" aria-pressed={cual === k} onClick={() => setCual(k)} className="rounded-full py-1.5 transition-colors hover:bg-white/10 aria-pressed:bg-white aria-pressed:text-gray-900">{t}</button>
+              ))}
+            </div>
+            {cual === 'masa' && <Tabla lang={lang} receta={receta} viento={viento} />}
+            {cual === 'energia' && <BalanceEnergia lang={lang} r={r} receta={receta} viento={viento} />}
+            {cual === 'ellingham' && <DiagramaEllingham lang={lang} r={r} />}
+          </div>
+        )}
       </div>
 
       <div className="border-t border-white/12 px-4 pb-[max(0.9rem,env(safe-area-inset-bottom))] pt-3 sm:px-5">
         {r ? (
-          <>
+          // en el celular no cabe todo: mientras se ve el balance (parado, solo el de Ellingham) se esconden los indicadores
+          <div className={ver ? `acostado:hidden ${cual === 'ellingham' ? 'max-md:hidden' : ''}` : ''}>
             <dl className="grid grid-cols-3 gap-3 text-center">
               {([
                 [es ? 'Arrabio' : 'Hot metal', `${num((r.arrabio.kg * CARGAS) / 1000, 1)} t`],
@@ -149,11 +170,11 @@ export default function PanelCarga({ lang, mision, receta, viento, elegida, onEl
               <p className="mb-1.5 flex justify-between text-[12.5px]"><span className="text-gray-300">{es ? 'Basicidad, CaO/SiO₂' : 'Basicity, CaO/SiO₂'}</span><b className="font-semibold tabular-nums">{num(r.escoria.b2, 2)}</b></p>
               <Regla valor={r.escoria.b2} min={0.5} max={1.7} bueno={[1.1, 1.25]} etiqueta={`${es ? 'Basicidad' : 'Basicity'} ${num(r.escoria.b2, 2)}`} />
             </div>
-          </>
+          </div>
         ) : (
           <p className="text-sm text-[#ffb15c]">{es ? 'Falta el mineral: sin hierro no hay arrabio.' : 'There is no ore: without iron there is no hot metal.'}</p>
         )}
-        <div className="mt-3.5 flex gap-2">
+        <div className={`mt-3.5 flex gap-2 ${ver ? `acostado:mt-0 ${cual === 'ellingham' ? 'max-md:mt-0' : ''}` : ''}`}>
           <Boton onClick={onCargar} disabled={!r || receta.coque <= 0} className="flex-1"><Flame size={16} /> {es ? 'Cargar el horno' : 'Charge the furnace'}</Boton>
           <Boton segundo onClick={() => setVer((v) => !v)} className="px-4!">{ver ? (es ? 'Cerrar balance' : 'Hide balance') : 'Balance'}</Boton>
         </div>
@@ -170,7 +191,7 @@ function Tabla({ lang, receta, viento }: { lang: Idioma; receta: Receta; viento:
   const r = calcular(receta, viento)!;
   const kg = (x: number) => (x <= 0 ? '' : num(x, x < 10 ? 1 : 0, lang));
   return (
-    <div className="entra mt-5">
+    <div>
       <h3 className="text-[15px] font-semibold">{es ? 'Balance de la carga, en kg' : 'Charge balance, in kg'}</h3>
       <div className="mt-2 overflow-x-auto">
         <table className="w-full min-w-[23rem] text-right text-[11.5px] tabular-nums">

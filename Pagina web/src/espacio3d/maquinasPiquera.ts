@@ -104,6 +104,14 @@ export function armarMaquinas(
   // --- El tapón de arcilla y el gas que sopla cuando el crisol se vacía ---------------------
   const tapon = poner(new THREE.CircleGeometry(0.15, 24), std(0x6b5647, { roughness: 1, metalness: 0, emissive: 0x3a1204, emissiveIntensity: 0.5 }), eje, v3(0.05, 0, 0));
   tapon.rotation.y = Math.PI / 2;
+  // el agujero al rojo: mientras sale metal no se nota, y soplando gas se va haciendo más grande
+  const hueco = poner(new THREE.CircleGeometry(0.1, 24), guardar(new THREE.MeshBasicMaterial({ color: 0xffd58a })), eje, v3(0.045, 0, 0));
+  hueco.rotation.y = Math.PI / 2;
+  /** `dano`, de 0 a 1, es cuánto se ha comido el gas a la piquera. */
+  const desgastar = (dano: number) => {
+    hueco.scale.setScalar(1 + 1.3 * dano);
+    tapon.scale.setScalar(1 + 0.75 * dano);
+  };
   const llamas = [[0.22, 0.55], [0.5, 0.75], [0.85, 0.85], [1.25, 0.8], [1.7, 0.6]].map(([x, escala], i) => ({
     s: taller.resplandor(v3(x, -0.03 * i, 0), escala, i < 2 ? 0xffd890 : 0xff8a2c, 0, eje), x, escala,
   }));
@@ -154,7 +162,7 @@ export function armarMaquinas(
 
   const donde = v3();
   return {
-    perforadora, taponadora, soplar, polvo, tapon, zonas,
+    perforadora, taponadora, soplar, polvo, tapon, hueco, desgastar, zonas,
     /** A dónde señalan los rótulos. */
     enPerforadora: () => motor.getWorldPosition(donde).add(v3(0, 0.15, 0)),
     enTaponadora: () => canon.localToWorld(donde.set(0.9, 0.24, 0)),

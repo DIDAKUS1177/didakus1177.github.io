@@ -7,17 +7,18 @@ import { crearSonido, type Sonido } from '../sonido';
 import { guardarEn, leerGuardado, useJuegoAbierto } from '../pantalla';
 import { CARGAS, calcular, type MaterialId, type Receta, type Resultado, type Viento } from './balance';
 import { camino, relato } from './consejos';
+import { energia } from './energia';
 import type { Aviso, Etapa, Mando, ParteJuego, Ruido, Toque } from './escena';
 import Informe from './Informe';
 import { DE_MUESTRA, FICHAS_MATERIAL, ORDEN } from './materiales';
-import { LIBRE, MISIONES, estrellas, type Colada, type Mision } from './misiones';
+import { LIBRE, MISIONES, premio, type Colada, type Mision } from './misiones';
 import PanelCarga from './PanelCarga';
 import PanelPiquera from './PanelPiquera';
 import { Boton, Estrellas, Metas, VIDRIO, num } from './piezas';
 import { FichaTolva, Histograma, tramo } from './FichaTolva';
 import { mediaDe, mezclar, TAMANOS } from './tamanos';
 import type { Malla } from './tamices';
-import { LISTA, alAbrir, alTapar } from './tiempos';
+import { DURA_COLADA, LISTA, SOPLA, alAbrir, alTapar, perdidaPor } from './tiempos';
 
 const CLAVE = 'juego-alto-horno';
 type Avance = { estrellas: Record<string, number>; toneladas: number; coladas: number };
@@ -28,7 +29,7 @@ const TODAS = [...MISIONES, LIBRE];
 const SIGUE: Partial<Record<Paso, Paso[]>> = {
   subir: ['preparar'], cargar: ['lleno'], lleno: ['perforar'], perforar: ['colar'], colar: ['tapar', 'informe'], tapar: ['informe'],
 };
-const SIN_COLAR: Omit<Colada, 'receta'> = { abierta: 'bien', tapada: 'bien', salio: 1 };
+const SIN_COLAR: Omit<Colada, 'receta'> = { abierta: 'bien', tapada: 'bien', salio: 1, toberas: 0, quemada: false, sola: false };
 const TAMICES: Malla[] = ['t0', 't1', 't2', 't3', 't4', 't5', 't6'];
 
 const ZONAS: { id: ParteJuego; es: string; en: string }[] = [
@@ -38,7 +39,8 @@ const ZONAS: { id: ParteJuego; es: string; en: string }[] = [
   { id: 'crisol', es: 'Crisol', en: 'Hearth' },
   { id: 'arrabio', es: 'Arrabio', en: 'Hot metal' },
   { id: 'escoria', es: 'Escoria', en: 'Slag' },
-  { id: 'torpedo', es: 'Carro torpedo', en: 'Torpedo car' },
+  { id: 'quemada', es: 'Tobera quemada', en: 'Burned tuyere' },
+  { id: 'basculante', es: 'Canal basculante', en: 'Tilting runner' },
   { id: 'perforadora', es: 'Perforadora', en: 'Taphole drill' },
   { id: 'taponadora', es: 'Taponadora', en: 'Mud gun' },
 ];
@@ -47,6 +49,11 @@ const ZONAS: { id: ParteJuego; es: string; en: string }[] = [
 const BASCULAS = [
   { id: 'carro', es: 'Carro báscula', en: 'Scale car' },
   { id: 'pesadora', es: 'Tolva pesadora', en: 'Weigh hopper' },
+] as const;
+/** Las dos cucharas, con las toneladas que van recibiendo. */
+const CUCHARAS = [
+  { id: 'cuchara1', es: 'Cuchara 1', en: 'Ladle 1' },
+  { id: 'cuchara2', es: 'Cuchara 2', en: 'Ladle 2' },
 ] as const;
 const ETAPAS: Etapa[] = ['pesa', 'lleva', 'vierte', 'sube', 'campanas', 'cae'];
 
@@ -62,6 +69,9 @@ function sonar(s: Sonido, r: Ruido, fuerza = 1) {
   if (r === 'colada') { s.ruido({ dura: 1.3, gana: 0.5, tipo: 'lowpass', f: 1800, hasta: 200, sube: 0.02 }); s.tono({ f: 58, hasta: 34, dura: 0.8, gana: 0.16 }); }
   if (r === 'sopla') s.ruido({ dura: 2.4, gana: 0.3, tipo: 'highpass', f: 1500, hasta: 2600, q: 0.7, sube: 0.5 });
   if (r === 'tapa') { s.tono({ f: 70, hasta: 40, dura: 0.35, gana: 0.22 }); s.ruido({ dura: 0.3, gana: 0.35, tipo: 'lowpass', f: 700, hasta: 160, sube: 0.01 }); s.tono({ en: 0.2, f: 96, hasta: 62, dura: 1.6, gana: 0.07, onda: 'sawtooth' }); }
+  if (r === 'tobera') { s.tono({ f: 190, hasta: 58, dura: 0.42, gana: 0.13 }); s.ruido({ dura: 0.55, gana: 0.2, tipo: 'lowpass', f: 1100, hasta: 140, sube: 0.01 }); }
+  if (r === 'revienta') { s.ruido({ dura: 1.1, gana: 0.5, tipo: 'lowpass', f: 2600, hasta: 240, sube: 0.01 }); s.tono({ f: 92, hasta: 30, dura: 0.9, gana: 0.2 }); s.ruido({ en: 0.25, dura: 2.4, gana: 0.2, tipo: 'highpass', f: 2300, hasta: 3600, q: 0.7, sube: 0.4 }); }
+  if (r === 'bascula') { s.tono({ f: 82, hasta: 126, dura: 1, gana: 0.06, onda: 'sawtooth' }); s.ruido({ en: 0.95, dura: 0.25, gana: 0.2, tipo: 'lowpass', f: 520, hasta: 150, sube: 0.01 }); }
   if (r === 'alarma') [0, 0.28].forEach((en) => s.tono({ en, f: 880, dura: 0.18, gana: 0.1, onda: 'square' }));
 }
 
@@ -202,10 +212,19 @@ export default function JuegoHorno({ lang, pedida, alPedir }: {
   };
   const perforar = () => { if (paso === 'lleno') mando.current?.perforar(); };
   const tapar = () => { if (paso === 'colar' && (aviso?.corre ?? 0) >= LISTA) mando.current?.tapar(); };
+  /** La escoria tapó toberas: el horno pierde ese calor y todo se vuelve a calcular. */
+  const perder = (toberas: number) => {
+    const x = toberas ? calcular(receta, viento, undefined, perdidaPor(toberas)) : null;
+    if (!x) return;
+    setR(x);
+    mando.current?.enfriar(x.estado);
+  };
   const terminar = (salio: number) => {
     if (!r) return;
-    setColada((c) => ({ ...c, salio }));
-    const n = estrellas(mision, r, { receta, ...colada, salio });
+    // si alcanzó a salir todo mientras llegaba la taponadora, no se tapó antes de tiempo
+    const final = { ...colada, salio, tapada: colada.tapada === 'antes' && salio >= 1 ? 'bien' as const : colada.tapada };
+    setColada(final);
+    const { n } = premio(mision, r, { receta, ...final }, viento);
     const nuevo: Avance = {
       estrellas: { ...avance.estrellas, [mision.id]: Math.max(avance.estrellas[mision.id] ?? 0, n) },
       toneladas: avance.toneladas + (r.estado === 'helado' ? 0 : (r.arrabio.kg * CARGAS * salio) / 1000),
@@ -221,12 +240,11 @@ export default function JuegoHorno({ lang, pedida, alPedir }: {
   alAvisar.current = (a) => {
     setAviso(a);
     if (a.fase !== 'portada' && a.fase !== enPaso.current && SIGUE[enPaso.current]?.includes(a.fase)) {
-      if (a.fase === 'perforar') setColada((c) => ({ ...c, abierta: alAbrir(a.nivel) }));
-      if (a.fase === 'tapar') setColada((c) => ({ ...c, tapada: alTapar(a.nivel, a.corre) }));
+      if (a.fase === 'perforar') { setColada((c) => ({ ...c, abierta: alAbrir(a.nivel), toberas: a.toberas, quemada: a.quemada })); perder(a.toberas); }
+      if (a.fase === 'tapar') setColada((c) => ({ ...c, tapada: alTapar(a.nivel, a.corre), sola: a.corre >= DURA_COLADA + SOPLA }));
       if (a.fase === 'lleno') { setPrisa(false); mando.current?.prisa(1); }
       setPaso(a.fase);
-      // de un crisol helado no sale nada; y lo que queda en el fondo solo cuenta como falta si se tapó antes de tiempo
-      if (a.fase === 'informe') terminar(r?.estado === 'helado' ? 0 : colada.tapada === 'antes' ? a.salio : 1);
+      if (a.fase === 'informe') terminar(r?.estado === 'helado' ? 0 : a.salio);   // de un crisol helado no sale nada
     }
     const s = sonido.current;
     const cuela = a.fase === 'colar' && a.corre >= 0 && r?.estado !== 'helado';
@@ -277,8 +295,12 @@ export default function JuegoHorno({ lang, pedida, alPedir }: {
     return () => ojo.disconnect();
   }, [abierto, paso, lang, listo, leido, elegida, porTamano]);
 
-  const total = Object.values(avance.estrellas).reduce((a: number, b: number) => a + b, 0);
-  const texto = paso === 'cargar' && aviso ? relato(aviso.viaje, receta) : null;
+  const total = MISIONES.reduce((a: number, m) => a + (avance.estrellas[m.id] ?? 0), 0);
+  // la segunda cuchara lleva lo que falta para el total, y así las dos suman lo que dice el informe
+  const lleno = ((r?.arrabio.kg ?? 0) * CARGAS) / 2000;
+  const [una, dos] = aviso?.cucharas ?? [0, 0];
+  const enCuchara = [una * lleno, Math.round(10 * (una + dos) * lleno) / 10 - Math.round(10 * una * lleno) / 10];
+  const texto = paso === 'cargar' && aviso && r ? relato(aviso.viaje, receta, energia(r, receta, viento).indirecta, r.reducibilidad) : null;
   /** Lo que lleva el skip que sube, material por material. */
   const enSkip = !aviso || aviso.sube === 'nada' ? null : aviso.sube === 'mena' ? { ...receta, coque: 0 } : { [aviso.sube]: receta[aviso.sube] };
   const tamanos = porTamano && enSkip ? mezclar(enSkip) : null;
@@ -297,7 +319,7 @@ export default function JuegoHorno({ lang, pedida, alPedir }: {
       >
         <div ref={contenedor} className="absolute inset-0" />
         <svg aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full">
-          {[...ZONAS.map((z) => z.id), ...BASCULAS.map((b) => b.id), 'skip' as const, ...TAMICES].map((id) => <line key={id} ref={(el) => { lineas.current[id] = el; }} stroke="rgba(255,226,190,0.6)" strokeWidth="1" style={{ opacity: 0 }} />)}
+          {[...ZONAS.map((z) => z.id), ...BASCULAS.map((b) => b.id), ...CUCHARAS.map((c) => c.id), 'skip' as const, ...TAMICES].map((id) => <line key={id} ref={(el) => { lineas.current[id] = el; }} stroke="rgba(255,226,190,0.6)" strokeWidth="1" style={{ opacity: 0 }} />)}
         </svg>
         <div aria-hidden="true" className="pointer-events-none absolute inset-0">
           {ZONAS.map((z) => (
@@ -307,6 +329,12 @@ export default function JuegoHorno({ lang, pedida, alPedir }: {
             <span key={b.id} ref={(el) => { etiquetas.current[b.id] = el; }} style={{ opacity: 0 }} className="absolute left-0 top-0 whitespace-nowrap rounded-lg border border-[#ffd08a]/50 bg-slate-950/80 px-2.5 py-1 text-center text-[10.5px] font-semibold leading-tight text-white sm:text-xs">
               {b[lang]}
               <span className="block text-[13px] tabular-nums text-[#ffd9a8] sm:text-[15px]">{num(aviso?.[b.id] ?? 0, 0, lang)} kg</span>
+            </span>
+          ))}
+          {CUCHARAS.map((c, i) => (
+            <span key={c.id} ref={(el) => { etiquetas.current[c.id] = el; }} style={{ opacity: 0 }} className="absolute left-0 top-0 whitespace-nowrap rounded-lg border border-[#ffd08a]/50 bg-slate-950/80 px-2.5 py-1 text-center text-[10.5px] font-semibold leading-tight text-white sm:text-xs">
+              {c[lang]}
+              <span className="block text-[13px] tabular-nums text-[#ffd9a8] sm:text-[15px]">{num(enCuchara[i], 1, lang)} t</span>
             </span>
           ))}
           <span ref={(el) => { etiquetas.current.skip = el; }} style={{ opacity: 0 }} className="absolute left-0 top-0 whitespace-nowrap rounded-lg border border-white/20 bg-slate-950/75 px-2.5 py-1 text-[10.5px] font-semibold leading-tight text-white sm:text-xs">
@@ -356,7 +384,8 @@ export default function JuegoHorno({ lang, pedida, alPedir }: {
 
         {abierto && (
           <>
-            <header data-tapa="arr" className="absolute inset-x-0 top-0 flex h-14 items-center gap-1.5 bg-[linear-gradient(to_bottom,rgba(5,7,15,.85),transparent)] px-2 sm:gap-3 sm:px-4">
+            {/* el velo llega hasta las letras: cuando la cámara se acerca a la cima, la bandera pasa por aquí detrás */}
+            <header data-tapa="arr" className="absolute inset-x-0 top-0 flex h-14 items-center gap-1.5 bg-[linear-gradient(to_bottom,rgba(5,7,15,.88),rgba(5,7,15,.72)_62%,transparent)] px-2 [text-shadow:0_0_3px_#05070f,0_0_6px_#05070f] sm:gap-3 sm:px-4">
               <button type="button" onClick={cerrar} className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-sm font-semibold transition-colors hover:bg-white/10"><ArrowLeft size={17} /> {es ? 'Salir' : 'Exit'}</button>
               <p className="min-w-0 truncate text-sm text-gray-300">{paso === 'misiones' ? (es ? 'Misiones' : 'Missions') : mision.titulo[lang]}</p>
               <span className="ml-auto flex items-center gap-1">
@@ -448,7 +477,7 @@ export default function JuegoHorno({ lang, pedida, alPedir }: {
             )}
 
             {(paso === 'lleno' || paso === 'perforar' || paso === 'colar' || paso === 'tapar') && aviso && r && (
-              <PanelPiquera lang={lang} paso={paso} aviso={aviso} r={r} onPerforar={perforar} onTapar={tapar} />
+              <PanelPiquera lang={lang} paso={paso} aviso={aviso} r={r} sola={colada.sola} onPerforar={perforar} onTapar={tapar} />
             )}
 
             {paso === 'informe' && r && (

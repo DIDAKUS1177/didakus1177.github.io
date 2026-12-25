@@ -27,7 +27,15 @@ export const ANALISIS: Record<MaterialId, Analisis> = {
 /** Carbón que se inyecta por las toberas. */
 const CARBON = de({ C: 79, SiO2: 5, Al2O3: 2.6, CaO: 0.4, MgO: 0.1, Fe: 0.5, P: 0.03, S: 0.5 });
 
-export const FERROSOS: MaterialId[] = ['sinter', 'mineral', 'pellets', 'oolitico'];
+export type Ferroso = 'sinter' | 'mineral' | 'pellets' | 'oolitico';
+export const FERROSOS: Ferroso[] = ['sinter', 'mineral', 'pellets', 'oolitico'];
+/**
+ * Reducibilidad: qué parte de su oxígeno alcanza a quitarle el gas a cada mineral en el ensayo de
+ * tres horas a 900 °C, en %. La del oolítico es supuesta: no hay un ensayo publicado del de Paz de Río.
+ */
+export const REDUCIBILIDAD: Record<Ferroso, number> = { sinter: 65.6, mineral: 58.2, pellets: 66.5, oolitico: 54 };
+/** kg de coque por tonelada que pide cada punto de reducibilidad que le falta a la carga para igualar al sínter. */
+export const COQUE_POR_PUNTO = 3;
 /** Cargas iguales que entran entre una colada y la siguiente. */
 export const CARGAS = 6;
 
@@ -48,6 +56,8 @@ export const VIENTO: Viento = { temperatura: 1100, carbon: 0, oxigeno: 0 };
 export type EnArrabio = 'Fe' | 'C' | 'Si' | 'Mn' | 'P' | 'S';
 export type EnEscoria = 'CaO' | 'SiO2' | 'Al2O3' | 'MgO' | 'S' | 'MnO' | 'FeO';
 export type Estado = 'helado' | 'frio' | 'bien' | 'caliente' | 'pasado';
+/** Cómo queda el horno según los kg de coque por tonelada que le sobran o le faltan. */
+export const estadoCon = (sobra: number): Estado => (sobra < -75 ? 'helado' : sobra < -22 ? 'frio' : sobra > 145 ? 'pasado' : sobra > 28 ? 'caliente' : 'bien');
 
 export type Resultado = {
   /** kg de cada especie que entran en una carga, en total y por material. */
@@ -55,8 +65,11 @@ export type Resultado = {
   aporta: Partial<Record<MaterialId, Analisis>>;
   arrabio: { kg: number; temperatura: number; pct: Record<EnArrabio, number> };
   escoria: { kg: number; porTonelada: number; pct: Record<EnEscoria, number>; b2: number; b4: number; viscosidad: number };
-  coque: { porTonelada: number; necesario: number; sobra: number };
+  /** kg por tonelada. `extra` es lo que esta carga pide de más, por cada motivo, y `perdida` el calor que quitaron las toberas tapadas. */
+  coque: { porTonelada: number; necesario: number; sobra: number; extra: Record<'escoria' | 'carbonatos' | 'viento' | 'reducibilidad', number>; perdida: number };
   viento: { llama: number };
+  /** Reducibilidad de la carga, %: el promedio de sus minerales según el hierro que pone cada uno. */
+  reducibilidad: number;
   /** Fracción de cada elemento que termina en el arrabio, la escoria y el gas. */
   reparto: Record<'Fe' | 'Si' | 'Mn' | 'P' | 'S' | 'C', { arrabio: number; escoria: number; gas: number }>;
   /** kg de CO2 por tonelada de arrabio, con todo el gas quemado al final. */
@@ -111,8 +124,8 @@ function llamaDe({ temperatura, carbon, oxigeno }: Viento, carbonoPorTonelada: n
   return 1489 + 0.82 * temperatura - 5.705 * 10 + 52.778 * oxigeno - 18.1 * ((100 * carbon) / m3);
 }
 
-/** Qué sale del horno con esta carga y este viento. */
-export function calcular(receta: Receta, viento: Viento = VIENTO, analisis: Record<MaterialId, Analisis> = ANALISIS): Resultado | null {
+/** Qué sale del horno con esta carga y este viento. `perdida`: calor que se fue por abrir tarde, en kg de coque por tonelada. */
+export function calcular(receta: Receta, viento: Viento = VIENTO, analisis: Record<MaterialId, Analisis> = ANALISIS, perdida = 0): Resultado | null {
   const aporta: Partial<Record<MaterialId, Analisis>> = {};
   const entra = de({});
   (Object.keys(receta) as MaterialId[]).forEach((m) => {
@@ -123,6 +136,8 @@ export function calcular(receta: Receta, viento: Viento = VIENTO, analisis: Reco
   });
   // la ceniza del coque trae algo de hierro, pero sin mena no hay arrabio
   if (entra.Fe < 1 || !FERROSOS.some((m) => receta[m] > 0)) return null;
+  const hierroDe = (m: Ferroso) => aporta[m]?.Fe ?? 0;
+  const reducibilidad = FERROSOS.reduce((s, m) => s + hierroDe(m) * REDUCIBILIDAD[m], 0) / FERROSOS.reduce((s, m) => s + hierroDe(m), 0);
 
   // Todo depende de todo (la masa de arrabio, su silicio, la escoria, el calor), así que se
   // parte de un valor razonable y se repite hasta que deja de cambiar.
@@ -157,17 +172,17 @@ export function calcular(receta: Receta, viento: Viento = VIENTO, analisis: Reco
     const porTonelada = escoria / t;
 
     // --- Calor: el coque que hace falta para 1490 °C y 0.5 % de silicio
-    const mena = receta.sinter + receta.mineral + receta.pellets + receta.oolitico || 1;
     const calcinado = (receta.caliza + receta.dolomita) / t;
-    const necesario = 478
-      + 0.2 * (porTonelada - 300)                             // fundir la escoria: 2 kg por cada 10
-      + 0.2 * calcinado                                       // descomponer los carbonatos crudos
-      - 0.11 * (viento.temperatura - 1100)
-      - 2 * viento.oxigeno
-      + 22 * ((receta.mineral + 1.6 * receta.oolitico) / mena); // el mineral crudo se reduce peor
+    const extra = {
+      escoria: 0.2 * (porTonelada - 300),                     // fundir la escoria: 2 kg por cada 10
+      carbonatos: 0.2 * calcinado,                            // descomponer los carbonatos crudos
+      viento: -0.11 * (viento.temperatura - 1100) - 2 * viento.oxigeno,
+      reducibilidad: COQUE_POR_PUNTO * (REDUCIBILIDAD.sinter - reducibilidad), // lo que el gas no reduce lo hace el carbono
+    };
+    const necesario = 478.5 + extra.escoria + extra.carbonatos + extra.viento + extra.reducibilidad;
     const coque = receta.coque / t;
     const fijo = analisis.coque.C / 87.5;                      // un coque con más ceniza rinde menos
-    const sobra = coque * fijo + 0.88 * viento.carbon - necesario;
+    const sobra = coque * fijo + 0.88 * viento.carbon - necesario - perdida;
 
     // --- Lo que hace ese calor: temperatura y silicio
     const nuevaT = entre(1490 + (sobra > 0 ? 48 * (1 - Math.exp(-sobra / 55)) : 1.25 * sobra), 1300, 1545);
@@ -197,8 +212,9 @@ export function calcular(receta: Receta, viento: Viento = VIENTO, analisis: Reco
     r = {
       arrabio: { kg, temperatura: T, pct: { Fe, C, Si, Mn, P, S } },
       escoria: { kg: escoria, porTonelada, pct, b2, b4, viscosidad: viscosidad(pct) },
-      coque: { porTonelada: coque, necesario, sobra },
+      coque: { porTonelada: coque, necesario, sobra, extra, perdida },
       viento: { llama: llamaDe(viento, (cEntra / t)) },
+      reducibilidad,
       reparto: {
         Fe: { arrabio: feMetal / suma('Fe'), escoria: FeO / FERROSO / suma('Fe'), gas: 0 },
         Si: { arrabio: (siKg * SILICE) / suma('SiO2'), escoria: SiO2 / suma('SiO2'), gas: 0 },
@@ -211,7 +227,6 @@ export function calcular(receta: Receta, viento: Viento = VIENTO, analisis: Reco
       estado: 'bien',
     };
   }
-  const { sobra } = r!.coque;
-  r!.estado = sobra < -75 ? 'helado' : sobra < -22 ? 'frio' : sobra > 145 ? 'pasado' : sobra > 28 ? 'caliente' : 'bien';
+  r!.estado = estadoCon(r!.coque.sobra);
   return { ...r!, entra, aporta };
 }

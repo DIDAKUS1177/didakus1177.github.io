@@ -1,6 +1,7 @@
 // El alto horno de la tarjeta de proyectos: la planta (plantaHorno.ts) trabajando sola. El coque
 // baja de su tolva al skip de adelante, el carro báscula trae el mineral y la caliza al de atrás,
-// los skips suben y bajan sin parar y la colada está siempre abierta.
+// los skips suben y bajan sin parar, la colada está siempre abierta y el canal basculante va
+// llenando una cuchara y luego la otra.
 import * as THREE from 'three';
 import { crearTaller, rodar, v3, type Escena3D, type Montaje, type Rotulo } from './base';
 import { armarCarro, X_FOSO, Y_RIEL } from './carroBascula';
@@ -32,6 +33,7 @@ export function crearAltoHorno(montaje: Montaje<ParteHorno>): Escena3D | null {
   });
   carro.tender(-13);
   planta.maquinas.tapon.visible = false;
+  planta.basculante.muestra(5, 2.1);                 // con la página en pausa también se ve el metal corriendo
 
   let tiempo = 2.1;
   let subiendo = 0; // cuál de los dos skips va para arriba
@@ -110,6 +112,7 @@ export function crearAltoHorno(montaje: Montaje<ParteHorno>): Escena3D | null {
       }
     }
     planta.caer(dt);
+    planta.alumbrar(planta.basculante.muestra(dt, tiempo));
     planta.chispear(dt, FUERZA);
 
     const tiembla = 0.85 + 0.15 * Math.sin(tiempo * 11) * Math.sin(tiempo * 17.3);
@@ -131,7 +134,7 @@ export function crearAltoHorno(montaje: Montaje<ParteHorno>): Escena3D | null {
     { parte: 'etalajes', punto: () => enPhi(1.5, CORTE, BASE + 3.1), dx: 116, dy: -20 },
     { parte: 'toberas', punto: () => enPhi(3.3, RAD(102), BASE + 2.5), dx: 44, dy: 14 },
     { parte: 'crisol', punto: () => enPhi(1.0, -CORTE, BASE + 0.65), dx: -96, dy: 34 },
-    { parte: 'arrabio', punto: () => v3(3.9, BASE + 0.08, 1.75), dx: 40, dy: 46 },
+    { parte: 'arrabio', punto: () => v3(3.9, BASE + 0.42, 1.65), dx: -52, dy: 58 },
     { parte: 'escoria', punto: () => v3(-3.7, BASE + 0.05, 1.3), dx: -40, dy: 44 },
     { parte: 'estufas', punto: () => v3(estufas[2].x, BASE + 6.2, estufas[2].z), dx: 30, dy: -40 },
   ];
@@ -139,8 +142,8 @@ export function crearAltoHorno(montaje: Montaje<ParteHorno>): Escena3D | null {
     nombre: 'horno',
     encuadre: {
       // un poco a la izquierda, para que quepa el carro báscula debajo de sus tolvas
-      objetivo: v3(-1.05, 6.35, 0),
-      medioAlto: 7.35,
+      objetivo: v3(-1.05, 7.05, 0),
+      medioAlto: 8.1,
       medioAncho: (aspecto) => (aspecto < 1.1 ? 9.1 : 10.6),
       azimut: -0.16,
       elevacion: 0.13,

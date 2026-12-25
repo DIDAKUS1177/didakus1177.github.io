@@ -1,11 +1,13 @@
 // Lee el resultado de la colada y lo explica: qué pasó, por qué y qué mover. Los "cada
 // 100 kg" salen de volver a calcular el balance con ese cambio, no de una tabla fija.
-import { calcular, type MaterialId, type Receta, type Resultado, type Viento } from './balance';
+import { calcular, REDUCIBILIDAD, type MaterialId, type Receta, type Resultado, type Viento } from './balance';
 import { cifra as n } from '../../cifra';
+import { calorPerdido, decena, energia, faltante } from './energia';
 import type { Etapa } from './escena';
 import { FICHAS_MATERIAL } from './materiales';
 import type { Colada } from './misiones';
 import { mediaDe, TAMANOS } from './tamanos';
+import { TOBERAS } from './tiempos';
 
 export type Frase = { tono: 'bien' | 'ojo' | 'dato'; es: string; en: string };
 
@@ -16,38 +18,94 @@ export function porCien(receta: Receta, viento: Viento, m: MaterialId, mirar: (r
   return a && b ? mirar(b) - mirar(a) : 0;
 }
 
+/** Por qué no alcanza el calor: lo que más pesa en esta carga y, si también cuenta, lo segundo. Nada si alcanza. */
+export function porque(r: Resultado, receta: Receta, viento: Viento): { es: string; en: string } | null {
+  const { sobra, extra, perdida } = r.coque;
+  if (sobra >= -22) return null;
+  const { pide } = energia(r, receta, viento);
+  const mj = (x: number) => n(decena(x));
+  // una carga normal deja unos 300 kg de escoria: lo que pesa es lo que pasa de ahí
+  const { porTonelada, pct } = r.escoria;
+  const pasa = porTonelada - 300;
+  // la culpa es de la cal solo si la que sobra, por encima de una basicidad de 1.2, explica más de la mitad
+  const [silice, silica] = porTonelada * (pct.CaO - 1.2 * pct.SiO2) / 100 > pasa / 2 ? ['cal', 'lime'] : ['sílice', 'silica'];
+  const deMas = Object.values(extra).reduce((a, b) => a + b, 0) + perdida;
+  // lo que le falta al coque por su cuenta es lo que no explican la escoria, el viento ni lo demás
+  const causas: [number, string, string][] = [
+    [-sobra - deMas,
+      'lleva poco coque: se quema menos frente a las toberas y más mineral llega abajo sin reducir. Eso le toca al carbono, y gasta calor.',
+      'there is little coke: less of it burns at the tuyeres and more ore gets to the bottom unreduced. That is left to the carbon, and it takes heat.'],
+    [perdida,
+      'por las toberas tapadas no entró viento y ahí el coque dejó de quemarse.',
+      'no blast went in through the blocked tuyeres, so the coke there stopped burning.'],
+    [extra.escoria,
+      `hay mucha ${silice}: salen ${n(porTonelada)} kg de escoria por tonelada, y fundir lo que pasa de 300 se lleva ${mj((pide.escoria * pasa) / porTonelada)} MJ.`,
+      `there is a lot of ${silica}: ${n(porTonelada)} kg of slag per tonne come out, and melting what goes over 300 takes ${mj((pide.escoria * pasa) / porTonelada)} MJ.`],
+    [extra.carbonatos,
+      `la caliza y la dolomita van crudas, y descomponerlas se lleva ${mj(pide.carbonatos)} MJ.`,
+      `the limestone and dolomite go in raw, and breaking them down takes ${mj(pide.carbonatos)} MJ.`],
+    [extra.viento,
+      `el viento entra a ${n(viento.temperatura)} °C: con las estufas más calientes traería más calor.`,
+      `the blast comes in at ${n(viento.temperatura)} °C: hotter stoves would bring more heat.`],
+    [extra.reducibilidad,
+      `el mineral es difícil de reducir: la reducibilidad de la carga es de ${n(r.reducibilidad, 1)}\u00a0%, contra ${n(REDUCIBILIDAD.sinter, 1)} del sínter, y eso sube la reducción directa.`,
+      `the ore is hard to reduce: the charge has a reducibility of ${n(r.reducibilidad, 1)}%, against ${n(REDUCIBILIDAD.sinter, 1)} for sinter, and that raises direct reduction.`],
+  ];
+  const [una, otra] = causas.sort((a, b) => b[0] - a[0]);
+  const Alta = (x: string) => x[0].toUpperCase() + x.slice(1);
+  const y = otra[0] >= Math.max(8, -0.15 * sobra);
+  const perdio = una[0] === perdida ? { es: ` Se perdieron ${mj(calorPerdido(r))} MJ.`, en: ` ${mj(calorPerdido(r))} MJ were lost.` } : { es: '', en: '' };
+  return { es: Alta(una[1]) + perdio.es + (y ? ` Además, ${otra[1]}` : ''), en: Alta(una[2]) + perdio.en + (y ? ` Also, ${otra[2]}` : '') };
+}
+
 export function explicar(r: Resultado, receta: Receta, viento: Viento, colada?: Colada): Frase[] {
   const f: Frase[] = [];
   const { arrabio, escoria, coque, reparto } = r;
   const pct = (x: number) => n(100 * x);
   const lleva = n(coque.porTonelada);
   const pide = n(coque.necesario - 0.88 * viento.carbon);
+  // con toberas tapadas hace falta más coque para dar el mismo calor
+  const cuenta = coque.perdida > 0 ? {
+    es: `la carga pedía ${pide} kg de coque por tonelada, las toberas tapadas se llevaron el calor de otros ${n(coque.perdida)} y llevaba ${lleva}`,
+    en: `the charge needed ${pide} kg of coke per tonne, the blocked tuyeres took the heat of another ${n(coque.perdida)} and it carried ${lleva}`,
+  } : {
+    es: `la carga pedía ${pide} kg de coque por tonelada y llevaba ${lleva}`,
+    en: `the charge needed ${pide} kg of coke per tonne and carried ${lleva}`,
+  };
   const grados = n(arrabio.temperatura);
   const si = n(arrabio.pct.Si, 2);
   const b2 = n(escoria.b2, 2);
 
   if (r.estado === 'helado') f.push({
     tono: 'ojo',
-    es: `El horno se enfrió. Esta carga pedía ${pide} kg de coque por tonelada y llevaba ${lleva}. Sin calor la escoria no corre y el hierro se queda adentro.`,
-    en: `The furnace went cold. This charge needed ${pide} kg of coke per tonne and carried ${lleva}. Without heat the slag will not run and the iron stays inside.`,
+    es: `El horno se enfrió: ${cuenta.es}. Sin calor la escoria no corre y el hierro se queda adentro.`,
+    en: `The furnace went cold: ${cuenta.en}. Without heat the slag will not run and the iron stays inside.`,
   });
   else if (r.estado === 'frio') f.push({
     tono: 'ojo',
-    es: `Faltó calor: la carga pedía ${pide} kg de coque por tonelada y llevaba ${lleva}. El arrabio salió a ${grados} °C, y en un horno frío la escoria retiene menos azufre.`,
-    en: `Not enough heat: the charge needed ${pide} kg of coke per tonne and carried ${lleva}. The iron came out at ${grados} °C, and in a cold furnace the slag holds less sulfur.`,
+    es: `Faltó calor: ${cuenta.es}. El arrabio salió a ${grados} °C, y en un horno frío la escoria retiene menos azufre.`,
+    en: `Not enough heat: ${cuenta.en}. The iron came out at ${grados} °C, and in a cold furnace the slag holds less sulfur.`,
   });
-  else if (r.estado === 'bien') f.push({
+  else if (r.estado === 'bien') f.push(coque.perdida > 0 ? {
+    tono: 'ojo',
+    es: `El horno aguantó: ${cuenta.es}.`,
+    en: `The furnace held up: ${cuenta.en}.`,
+  } : faltante(energia(r, receta, viento)) > 100 ? {
+    tono: 'dato',
+    es: `El horno aguantó, pero iba para frío: ${cuenta.es}.`,
+    en: `The furnace held up, but it was turning cold: ${cuenta.en}.`,
+  } : {
     tono: 'bien',
-    es: `El calor quedó en su punto: la carga pedía ${pide} kg de coque por tonelada y llevaba ${lleva}.`,
-    en: `The heat was right: the charge needed ${pide} kg of coke per tonne and carried ${lleva}.`,
+    es: `El calor quedó en su punto: ${cuenta.es}.`,
+    en: `The heat was right: ${cuenta.en}.`,
   });
   else f.push({
     tono: r.estado === 'pasado' ? 'ojo' : 'dato',
-    es: `Sobró coque: la carga pedía ${pide} kg por tonelada y llevaba ${lleva}. Ese calor de más redujo sílice, y el silicio del arrabio subió a ${si} %.`,
-    en: `There was coke to spare: the charge needed ${pide} kg per tonne and carried ${lleva}. The extra heat reduced silica, and silicon in the iron rose to ${si}%.`,
+    es: `Sobró coque: ${cuenta.es}. Parte de ese calor de más redujo sílice, y el silicio del arrabio subió a ${si} %.`,
+    en: `There was coke to spare: ${cuenta.en}. Part of the extra heat reduced silica, and silicon in the iron rose to ${si}%.`,
   });
 
-  if (r.estado !== 'helado' && colada) {
+  if (colada && (r.estado !== 'helado' || colada.toberas)) {
     if (colada.abierta === 'antes') f.push({
       tono: 'dato',
       es: 'Perforaste antes de que el crisol se llenara, así que habrá que volver a abrir la piquera más pronto.',
@@ -55,8 +113,13 @@ export function explicar(r: Resultado, receta: Receta, viento: Viento, colada?: 
     });
     if (colada.abierta === 'tarde') f.push({
       tono: 'ojo',
-      es: 'Perforaste tarde: el líquido subió hasta las toberas. Ahí le estorba al viento y aumenta el riesgo de que una se queme y suelte agua.',
-      en: 'You drilled late: the liquid rose as far as the tuyeres. There it gets in the way of the blast and raises the risk that one burns and leaks water.',
+      ...(colada.quemada ? {
+        es: `La piquera se perforó muy tarde. La escoria tapó las ${TOBERAS} toberas, el arrabio que venía debajo quemó una y por ahí se mete agua al horno. Hay que ${r.estado === 'helado' ? 'parar' : 'vaciar el crisol, parar'} y cambiarla.`,
+        en: `The taphole was drilled far too late. The slag blocked all ${TOBERAS} tuyeres, the iron rising beneath it burned one and water gets into the furnace through it. ${r.estado === 'helado' ? 'The furnace has to be stopped' : 'The hearth has to be drained, the furnace stopped'} and the tuyere replaced.`,
+      } : {
+        es: `Perforaste tarde: la escoria alcanzó a tapar ${colada.toberas} de las ${TOBERAS} toberas, y por ahí dejó de entrar viento.`,
+        en: `You drilled late: the slag managed to block ${colada.toberas} of the ${TOBERAS} tuyeres, and no blast went in through them.`,
+      }),
     });
     if (colada.tapada === 'antes') f.push({
       tono: 'dato',
@@ -65,8 +128,8 @@ export function explicar(r: Resultado, receta: Receta, viento: Viento, colada?: 
     });
     if (colada.tapada === 'tarde') f.push({
       tono: 'ojo',
-      es: 'Tapaste tarde. Con el crisol vacío, lo que sale por la piquera es gas a presión que desgasta el agujero y el canal.',
-      en: 'You plugged late. With the hearth empty, what comes out of the taphole is pressurized gas that wears away the hole and the runner.',
+      es: `${colada.sola ? 'Nadie tapó la piquera y el turno tuvo que cerrarla mientras soplaba gas.' : 'Tapaste tarde.'} El gas la agrandó, regó metal por el piso y la arcilla no selló a la primera. Limpiar atrasa la próxima colada, y mientras tanto el crisol se vuelve a llenar.`,
+      en: `${colada.sola ? 'Nobody plugged the taphole and the crew had to close it while it was blowing gas.' : 'You plugged late.'} The gas widened it, sprayed metal over the floor and the clay did not seal at first. Cleaning up delays the next cast, and meanwhile the hearth fills up again.`,
     });
   }
 
@@ -108,7 +171,7 @@ export function explicar(r: Resultado, receta: Receta, viento: Viento, colada?: 
     es: `Entraron ${n(azufre, 1)} kg de azufre por tonelada, casi todo con el coque. La escoria se llevó el ${pct(reparto.S.escoria)} % y en el arrabio quedó ${n(arrabio.pct.S, 3)} %.`,
     en: `${n(azufre, 1)} kg of sulfur per tonne went in, nearly all of it with the coke. The slag took ${pct(reparto.S.escoria)}% and the iron kept ${n(arrabio.pct.S, 3)}%.`,
   });
-  return f.slice(0, 6);
+  return f.slice(0, 7);
 }
 
 const ARTICULO: Record<MaterialId, string> = {
@@ -154,7 +217,7 @@ export function camino(e: Etapa, m: MaterialId): { es: string; en: string } {
 }
 
 /** Lo que va pasando mientras la carga sube y baja. `k` es el viaje, de 1 a 12; en el 0 se llena el primer skip. */
-export function relato(k: number, receta: Receta): { es: string; en: string; formula?: string } {
+export function relato(k: number, receta: Receta, indirecta: number, reducibilidad: number): { es: string; en: string; formula?: string } {
   if (k <= 0) return {
     es: 'El coque pasa por una criba, se pesa y cae directo al skip. Mientras menos caídas, menos se rompe.',
     en: 'The coke crosses a screen, is weighed and drops straight into the skip. The fewer the drops, the less it breaks.',
@@ -172,8 +235,8 @@ export function relato(k: number, receta: Receta): { es: string; en: string; for
     en: 'Coke and ore go in separate layers so the gas has a way through.',
   };
   if (k <= 5) return {
-    es: 'Arriba, entre 500 y 950 °C, el monóxido de carbono que sube le quita el oxígeno al mineral.',
-    en: 'Near the top, between 500 and 950 °C, the rising carbon monoxide strips the oxygen from the ore.',
+    es: `Arriba, entre 500 y 950 °C, el monóxido de carbono que sube le quita el oxígeno al mineral. Es la reducción indirecta: en esta carga, que tiene ${n(reducibilidad, 1)}\u00a0% de reducibilidad, hace el ${n(100 * indirecta)}\u00a0% del trabajo.`,
+    en: `Near the top, between 500 and 950 °C, the rising carbon monoxide strips the oxygen from the ore. This is indirect reduction: in this charge, with a reducibility of ${n(reducibilidad, 1)}%, it does ${n(100 * indirecta)}% of the work.`,
     formula: 'Fe₂O₃ + 3 CO → 2 Fe + 3 CO₂',
   };
   if (k <= 7 && receta.caliza + receta.dolomita > 0) return {
@@ -182,8 +245,8 @@ export function relato(k: number, receta: Receta): { es: string; en: string; for
     formula: 'CaCO₃ → CaO + CO₂',
   };
   if (k <= 9) return {
-    es: 'En la zona cohesiva el mineral se ablanda y se funde. El metal y la escoria gotean por entre el coque, que sigue sólido.',
-    en: 'In the cohesive zone the ore softens and melts. Metal and slag drip through the coke, which stays solid.',
+    es: 'En la zona cohesiva el mineral se ablanda, se funde y gotea por entre el coque. Lo que el gas no alcanzó a reducir lo termina el carbono: es la reducción directa, y gasta mucho calor.',
+    en: 'In the cohesive zone the ore softens, melts and drips through the coke. What the gas could not reduce is finished by the carbon: this is direct reduction, and it takes a lot of heat.',
     formula: 'FeO + C → Fe + CO',
   };
   if (k <= 11) return {

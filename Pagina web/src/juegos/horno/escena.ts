@@ -2,6 +2,7 @@
 // y una cámara que va de un sitio a otro según lo que esté pasando. La lógica (misiones,
 // balance, puntajes) está afuera; aquí solo se ve y se avisa lo que va ocurriendo.
 import * as THREE from 'three';
+import { ALTO_ASTA, LARGO_TELA } from '../../espacio3d/bandera';
 import { crearRotulador, crearTaller, fundir, v3, type Escena3D, type Rotulo } from '../../espacio3d/base';
 import { Y_RIEL, type Trozo } from '../../espacio3d/carroBascula';
 import { preparar as compilar, vigilarVista } from '../../espacio3d/comun';
@@ -12,12 +13,12 @@ import { DE_MUESTRA, FICHAS_MATERIAL, ORDEN } from './materiales';
 import { altoDe, crearPatio, PASO_TOLVA, X_TOLVA, type Parte } from './patio';
 import { formaDe, tallaDe } from './piedras';
 import { crearTamices, type Malla, MALLAS } from './tamices';
-import { ABRIR, DESBORDE, DURA_COLADA } from './tiempos';
+import { ABRIR, DESBORDE, DURA_COLADA, tapadas, TOBERAS, TOPE, TURNO_TOBERA } from './tiempos';
 
 export type Fase = 'portada' | 'preparar' | 'subir' | 'cargar' | 'lleno' | 'perforar' | 'colar' | 'tapar' | 'informe';
 export type ParteJuego =
   | MaterialId | Malla | 'carro' | 'pesadora' | 'skip' | 'perforadora' | 'taponadora'
-  | 'cuba' | 'cohesiva' | 'toberas' | 'crisol' | 'arrabio' | 'escoria' | 'torpedo';
+  | 'cuba' | 'cohesiva' | 'toberas' | 'quemada' | 'crisol' | 'arrabio' | 'escoria' | 'basculante' | 'cuchara1' | 'cuchara2';
 /** Lo que los paneles tapan de cada lado, en px: la cámara centra la escena en lo que queda libre. */
 export type Margenes = { izq: number; der: number; arr: number; aba: number };
 /** Por dónde va lo que sube: de la báscula a la capa dentro del horno. */
@@ -33,8 +34,12 @@ export type Aviso = {
   perfora: number; sopla: number; salio: number;
   /** Segundos desde que rompió la arcilla; negativo si no se ha abierto. */
   corre: number;
+  /** Cuántas toberas tapó la escoria, si una se quemó y cuánto ha gastado el gas a la piquera, de 0 a 1. */
+  toberas: number; quemada: boolean; dano: number;
+  /** Lo que lleva cada cuchara, de 0 a 1. */
+  cucharas: [number, number];
 };
-export type Ruido = 'piedras' | 'carro' | 'skip' | 'campana' | 'descarga' | 'gira' | 'perfora' | 'colada' | 'sopla' | 'tapa' | 'alarma';
+export type Ruido = 'piedras' | 'carro' | 'skip' | 'campana' | 'descarga' | 'gira' | 'perfora' | 'colada' | 'sopla' | 'tapa' | 'alarma' | 'tobera' | 'revienta' | 'bascula';
 /** Lo que se puede tocar en la escena. */
 export type Toque = { tolva: MaterialId } | 'carro' | 'skip' | 'perforadora' | 'taponadora';
 
@@ -51,6 +56,8 @@ export type Mando = Escena3D & {
   subir: (m: MaterialId, kg: number) => void;
   /** Sube la carga por los skips, sopla y llena el crisol. */
   cargar: (receta: Receta, estado: Estado) => void;
+  /** Las toberas tapadas le quitaron calor al horno: así queda. */
+  enfriar: (estado: Estado) => void;
   perforar: () => void;
   tapar: () => void;
   prisa: (x: number) => void;
@@ -214,6 +221,9 @@ export function crearJuegoHorno({ contenedor, etiqueta, linea, avisar, tocar, so
   let calorMeta = 1;
   let creciendo: { capa: Capa; grueso: number; falta: number } | null = null;
   let helado = false;
+  let cubiertas = 0;                // toberas que tapó la escoria
+  let quemada = -1;                 // segundos desde que se quemó una; negativo si están sanas
+  const soplos = new Float32Array(TOBERAS).fill(1);
   let restoPiedras = 0;
   // el coque sube siempre en el skip de adelante, que es el que queda debajo de su canaleta
   const viajeDe = (i: number): Viaje => (fase === 'portada' ? (i % 2 ? 'coque' : 'mena') : viajes[i] ?? 'nada');
@@ -337,7 +347,34 @@ export function crearJuegoHorno({ contenedor, etiqueta, linea, avisar, tocar, so
       fase, viaje: Math.min(k, CARGAS * 2), viajes: CARGAS * 2, nivel, etapa: etapa(), carro, pesadora,
       horas: fase === 'cargar' ? HORAS * hecho() : HORAS, sube: fase === 'cargar' || fase === 'subir' ? viajeDe(k) : 'nada',
       perfora: colada.avance(), sopla: colada.sopla(), salio: colada.salio(nivel), corre: colada.corriendo(),
+      toberas: cubiertas, quemada: quemada >= 0, dano: colada.dano(), cucharas: [planta.basculante.cuanto(0), planta.basculante.cuanto(1)],
     });
+  };
+
+  /** Las toberas: la escoria las va tapando, se destapan cuando baja y la quemada no vuelve a soplar. Devuelve el viento que entra. */
+  const soplar = (dt: number) => {
+    if (fase === 'lleno') {
+      const antes = cubiertas;
+      cubiertas = tapadas(nivel);
+      if (cubiertas > antes) suena('tobera');
+    } else if (fase === 'colar' || fase === 'tapar') cubiertas = Math.min(cubiertas, tapadas(nivel));
+    if (quemada >= 0) quemada += dt;
+    let suma = 0;
+    for (let i = 0; i < TOBERAS; i++) {
+      const turno = TURNO_TOBERA.indexOf(i);
+      // la que sigue ya parpadea: la escoria le está llegando
+      const meta = (quemada >= 0 && i === 0) || turno < cubiertas ? 0
+        : fase === 'lleno' && nivel > ABRIR[1] && turno === cubiertas ? 0.55 + 0.35 * Math.sin(tiempo * 19)
+          // con una quemada se baja el viento para vaciar el crisol, y al tapar se para el horno
+          : quemada >= 0 ? (fase === 'tapar' || fase === 'informe' ? 0 : 0.5)
+            : helado && colada.corriendo() >= 0 ? 0.35 : 1;
+      // se tapan de golpe y se destapan de a una
+      soplos[i] += (meta - soplos[i]) * (1 - Math.exp(-dt * (meta < soplos[i] ? 5 : 1.6 - 0.12 * turno)));
+      suma += soplos[i];
+    }
+    planta.soplar(soplos);
+    planta.quemar(quemada < 0 ? 0 : Math.min(1, quemada * 9) * Math.exp(-quemada * 1.2), quemada < 0 ? 0 : escalon(0.5, 1.8, quemada), tiempo);
+    return suma / TOBERAS;
   };
 
   const avanzar = (dt: number) => {
@@ -354,15 +391,17 @@ export function crearJuegoHorno({ contenedor, etiqueta, linea, avisar, tocar, so
       if (k >= viajes.length) { aPreparar(); contar(true); }
     } else if (fase === 'lleno' || fase === 'perforar') {
       const antes = nivel;
-      nivel += dt * 0.034;
+      nivel += dt * (fase === 'lleno' ? 0.034 : 0.012);
       if (fase === 'lleno') {
         if (antes < ABRIR[1] && nivel >= ABRIR[1]) suena('alarma');
-        if (nivel >= DESBORDE) perforar();
+        if (antes < DESBORDE && nivel >= DESBORDE) { quemada = 0; suena('revienta'); suena('alarma'); }
+        if (nivel >= TOPE) perforar();
       }
     } else if (fase === 'portada') {
       nivel = 0.72 + 0.1 * Math.sin(tiempo * 0.2);
     }
-    nivel = colada.avanzar(dt, tiempo, nivel, helado);
+    const aire = soplar(dt) * (1 - 0.4 * colada.sopla() * (0.5 + 0.5 * colada.dano()));   // por la piquera abierta se va la presión
+    nivel = colada.avanzar(dt, tiempo, nivel, helado, quemada >= 0 && quemada < 2.6 ? 3 * (1 - quemada / 2.6) : 0);
     if (fase === 'perforar' && colada.paso() === 'corre') { irA('colar'); contar(true); }
     if (fase === 'colar' && helado && colada.corriendo() > 4.4) { irA('informe'); contar(true); }
     if (fase === 'colar' && !helado && colada.agotada()) tapar();
@@ -378,11 +417,12 @@ export function crearJuegoHorno({ contenedor, etiqueta, linea, avisar, tocar, so
     uCarga.uCalor.value = calor;
     uCarga.uTiempo.value = tiempo;
     uCorre.uTiempo.value = tiempo;
-    planta.luzDentro.intensity = 6 * entre(calor, 0.2, 1.5);
+    uCorre.uCalor.value = calor;
+    planta.luzDentro.intensity = 6 * entre(calor, 0.2, 1.5) * (0.45 + 0.55 * aire);
 
     planta.caer(dt);
-    planta.fluir(tiempo);
-    antorcha.scale.setScalar((1.3 + 0.35 * Math.sin(tiempo * 9) * Math.sin(tiempo * 5.3)) * entre(calor, 0.4, 1.4));
+    planta.fluir(tiempo, aire);
+    antorcha.scale.setScalar((1.3 + 0.35 * Math.sin(tiempo * 9) * Math.sin(tiempo * 5.3)) * entre(calor, 0.4, 1.4) * (0.35 + 0.65 * aire));
     antorcha.material.opacity = 0.7 * (0.85 + 0.15 * Math.sin(tiempo * 11) * Math.sin(tiempo * 17.3));
     humos.forEach((h) => {
       const t = (tiempo * 0.05 + h.fase) % 1;
@@ -435,21 +475,29 @@ export function crearJuegoHorno({ contenedor, etiqueta, linea, avisar, tocar, so
         return { objetivo: v3(0.2, BASE + 2.4, 0), az: 0.1, el: 0.14, alto: 3.1, ancho: 3.6, vaiven: 0.12 };
       }
       case 'lleno':
+        if (quemada >= 0) return { objetivo: v3(1.75, BASE + 1.95, 1.0), az: 0.22, el: 0.14, alto: 1.5, ancho: 2.4, vaiven: 0.03 };
+        // cuando la escoria llega a las toberas, de cerca; en el celular solo cabe una de las dos del corte
+        if (nivel > ABRIR[1]) return ancho < alto
+          ? { objetivo: v3(1.2, BASE + 1.7, 0.7), az: 0.16, el: 0.13, alto: 1.35, ancho: 2.3, vaiven: 0.04 }
+          : { objetivo: v3(0.7, BASE + 1.65, 0.4), az: 0.14, el: 0.15, alto: 1.8, ancho: 4.0, vaiven: 0.05 };
         return { objetivo: v3(1.6, BASE + 1.5, 0), az: 0.2, el: 0.17, alto: 2.5, ancho: 4.4, vaiven: 0.06 };
       case 'perforar':
         return { objetivo: v3(3.7, BASE + 0.55, 0.9), az: 0.42, el: 0.3, alto: 1.7, ancho: 2.5, vaiven: 0.04 };
       case 'colar': {
         const c = colada.corriendo();
-        if (c > 4.5 && c < 8) return { objetivo: v3(0.4, BASE + 0.7, 1.5), az: 0.06, el: 0.2, alto: 2.2, ancho: 5.4, vaiven: 0.05 };
-        return { objetivo: v3(3.6, BASE + 0.6, 1.3), az: 0.4, el: 0.26, alto: 1.95, ancho: 2.9, vaiven: 0.05 };
+        // la piquera, la escoria al otro lado, el basculante mientras cambia de cuchara y otra vez la
+        // piquera, a tiempo para que la taponadora ya se vea cuando toca tapar
+        if (c > 3.2 && c < 5.6) return { objetivo: v3(0.8, BASE + 0.6, 1.6), az: 0.06, el: 0.22, alto: 2.2, ancho: 6.2, vaiven: 0.05 };
+        if (!helado && c >= 5.6 && c < 8.5) return { objetivo: v3(5.0, BASE + 0.05, 2.6), az: 0.3, el: 0.42, alto: 1.45, ancho: 2.15, vaiven: 0.05 };
+        return { objetivo: v3(3.7, BASE + 0.55, 1.4), az: 0.4, el: 0.27, alto: 1.95, ancho: 3.0, vaiven: 0.05 };
       }
       case 'tapar':
         return { objetivo: v3(3.3, BASE + 0.6, 0.95), az: 0.34, el: 0.3, alto: 1.5, ancho: 2.2, vaiven: 0.04 };
       case 'informe':
-        return { objetivo: v3(1.0, 5.7, 0), az: 0.16, el: 0.12, alto: 6.8, ancho: 7.2, vaiven: 0.22 };
+        return { objetivo: v3(1.0, 6.9, 0), az: 0.16, el: 0.12, alto: 8.2, ancho: 7.2, vaiven: 0.22 };
       default:
         // en pantallas anchas la planta se corre a la derecha, porque el título va a la izquierda
-        return { objetivo: v3(ancho >= 768 && ancho > alto ? -1.25 : 0.25, 6.35, 0), az: -0.16, el: 0.13, alto: 7.35, ancho: ancho / alto < 1.1 ? 7.4 : 8.6, vaiven: 0.24 };
+        return { objetivo: v3(ancho >= 768 && ancho > alto ? -1.25 : 0.25, 7.3, 0), az: -0.16, el: 0.13, alto: 8.45, ancho: ancho / alto < 1.1 ? 7.4 : 8.6, vaiven: 0.24 };
     }
   };
   let ancho = 1;
@@ -457,7 +505,7 @@ export function crearJuegoHorno({ contenedor, etiqueta, linea, avisar, tocar, so
   let reloj = 0;
   const m0: Margenes = { izq: 0, der: 0, arr: 0, aba: 0 };
   let margen = { ...m0 };
-  const va = { o: v3(0.25, 6.35, 0), az: -0.9, el: 0.45, d: 60, x: 0, y: 0 };
+  const va = { o: v3(0.25, 7.05, 0), az: -0.9, el: 0.45, d: 60, x: 0, y: 0 };
   let puesta = false;
   let giro = 0;
   let alza = 0;
@@ -496,13 +544,26 @@ export function crearJuegoHorno({ contenedor, etiqueta, linea, avisar, tocar, so
     camara.setViewOffset(ancho, alto, -va.x, -va.y, ancho, alto);
     camara.updateMatrixWorld();
   };
+  /** Donde empiezan los paneles de los lados, px. */
+  const BORDE = 68;
+  const orilla = v3();
+  /** Al armar la carga el horno queda detrás del panel: si el borde corta la bandera, mejor que no se vea. */
+  const cuidarBandera = () => {
+    const { cima } = planta;
+    const enPantalla = (y: number) => cima.localToWorld(orilla.set(LARGO_TELA / 2, y, 0)).project(camara);
+    const arriba = ((1 - enPantalla(ALTO_ASTA).y) * alto) / 2;
+    const abajo = ((1 - enPantalla(ALTO_ASTA - 1.05).y) * alto) / 2;
+    const detras = fase === 'preparar' && margen.der > 0 && ((orilla.x + 1) * ancho) / 2 > ancho - margen.der;
+    cima.visible = !detras || (BORDE - arriba) / (abajo - arriba) > (cima.visible ? 0.6 : 0.8);
+  };
 
   // --- Rótulos --------------------------------------------------------------------------------
-  const siFase = (...f: Fase[]) => () => (f.includes(fase) ? 1 : 0);
   const dentro = () => (fase === 'cargar' && k >= 3 && hecho() < 0.8 ? 1 : 0);
   const abajo = () => ((fase === 'cargar' && hecho() > 0.55) || fase === 'lleno' ? 1 : 0);
   /** Mientras hay algo corriendo por los canales. */
   const saliendo = () => fase === 'colar' && !helado && colada.corriendo() < DURA_COLADA + 0.6;
+  /** Desde que el arrabio llega al basculante. */
+  const cuela = () => (fase === 'colar' || fase === 'tapar') && !helado && colada.corriendo() > 1.2;
   /** Cuál de las dos básculas se está mirando. */
   const mirando = () => {
     if (fase === 'cargar') return k === 0 ? 'pesadora' : k === 1 && u > 0.3 ? 'carro' : null;
@@ -526,9 +587,12 @@ export function crearJuegoHorno({ contenedor, etiqueta, linea, avisar, tocar, so
     { parte: 'cuba', punto: () => enPhi(1.2, CORTE, BASE + 6.6), dx: 90, dy: -10, opacidad: dentro },
     { parte: 'cohesiva', punto: () => enPhi(1.1, CORTE, BASE + 3.7), dx: 104, dy: -14, opacidad: dentro },
     { parte: 'toberas', punto: () => enPhi(1.8, -CORTE, BASE + 1.85), dx: -80, dy: -30, opacidad: () => Math.max(dentro(), abajo()) },
-    { parte: 'crisol', punto: () => enPhi(1.3, CORTE, BASE + 0.75), dx: 96, dy: 30, opacidad: abajo },
-    { parte: 'arrabio', punto: () => v3(3.75, BASE + 0.05, 1.5), dx: 40, dy: -52, opacidad: () => (saliendo() ? 1 : 0) },
-    { parte: 'torpedo', punto: () => v3(5.6, 0.95, 2.6), dx: 40, dy: 40, opacidad: siFase('colar') },
+    { parte: 'quemada', punto: () => planta.rota.clone().setY(BASE + planta.rota.y), dx: 64, dy: -46, opacidad: () => (quemada >= 0 && fase !== 'informe' && fase !== 'preparar' ? 1 : 0) },
+    { parte: 'crisol', punto: () => enPhi(1.3, CORTE, BASE + 0.75), dx: 96, dy: 30, opacidad: () => (quemada >= 0 ? 0 : abajo()) },
+    { parte: 'arrabio', punto: () => v3(3.75, BASE + 0.4, 1.5), dx: 40, dy: -52, opacidad: () => (saliendo() ? 1 : 0) },
+    { parte: 'basculante', punto: () => v3(5.1, BASE + 0.3, 2.95), dx: 34, dy: -64, opacidad: () => (cuela() ? 1 : 0) },
+    { parte: 'cuchara1', punto: () => v3(4.1, BASE - 0.3, 3.45), dx: -40, dy: 44, opacidad: () => (cuela() ? 1 : 0) },
+    { parte: 'cuchara2', punto: () => v3(6.1, BASE - 0.3, 3.45), dx: 40, dy: 44, opacidad: () => (cuela() ? 1 : 0) },
     { parte: 'escoria', punto: () => v3(-3.8, BASE + 0.02, 1.4), dx: -36, dy: 44, opacidad: () => (saliendo() && colada.corriendo() > 3 ? 1 : 0) },
   ];
   const rotular = crearRotulador(rotulos, camara, medidor, { etiqueta, linea });
@@ -540,7 +604,7 @@ export function crearJuegoHorno({ contenedor, etiqueta, linea, avisar, tocar, so
   let viva = true;
   let compilada = false;
   let arrastre: { id: number; x: number; y: number; x0: number; y0: number } | null = null;
-  const pintar = () => { ponerCamara(); renderer.render(escena, camara); rotular(ancho, alto, 1, margen); };
+  const pintar = () => { ponerCamara(); cuidarBandera(); renderer.render(escena, camara); rotular(ancho, alto, 1, margen); };
   const quieta = () => fase === 'portada' && pausado();       // jugando no hay pausa que valga
   const cuadro = (ms: number) => {
     raf = 0;
@@ -695,13 +759,18 @@ export function crearJuegoHorno({ contenedor, etiqueta, linea, avisar, tocar, so
     contar(true);
   };
   const CALOR: Record<Estado, number> = { helado: 0.2, frio: 0.62, bien: 1, caliente: 1.28, pasado: 1.55 };
+  const enfriar = (estado: Estado) => { helado = estado === 'helado'; calorMeta = CALOR[estado]; };
+  /** Otra vez con las nueve toberas soplando. */
+  const sanar = () => { cubiertas = 0; quemada = -1; soplos.fill(1); };
 
   (lienzo as unknown as Record<string, unknown>).__juego = {
     estado: () => ({
       fase, k, u, nivel, calor, hecho: hecho(), etapa: etapa(), elegida, capas: capas.length, baja, carga: nivelCarga(),
       carro: { x: patio.carro.x(), marca: patio.carro.marca(), pesando: patio.carro.pesando(), vertido: patio.carro.vertido() },
       pesadora: { marca: patio.pesadora.marca(), pesando: patio.pesadora.pesando(), vertido: patio.pesadora.vertido() },
-      colada: { paso: colada.paso(), corre: colada.corriendo(), avance: colada.avance(), sopla: colada.sopla() },
+      colada: { paso: colada.paso(), corre: colada.corriendo(), avance: colada.avance(), sopla: colada.sopla(), dano: colada.dano() },
+      toberas: { cubiertas, quemada: quemada >= 0, soplos: [...soplos] }, helado, calorMeta,
+      basculante: { inclina: planta.basculante.inclina(), cucharas: [planta.basculante.cuanto(0), planta.basculante.cuanto(1)] },
       llamadas: renderer.info.render.calls, triangulos: renderer.info.render.triangles, camara: { ...va },
     }),
     dibujar: (dt = 0.05, veces = 1) => {
@@ -714,12 +783,14 @@ export function crearJuegoHorno({ contenedor, etiqueta, linea, avisar, tocar, so
     lista,
     margenes: (m) => { margen = { ...m }; pedir(); },
     fase: (f) => {
+      sanar();
       helado = false;
       calorMeta = 1;
       elegida = null;
       patio.senalar(null);
       tamices.ocultar();
       if (f === 'preparar') { nivel = 0.1; ultima = null; colada.cerrar(); aPreparar(); return; }
+      const jugaba = fase !== 'portada';
       viajes = [];
       pesos = DE_PORTADA;
       mezcla = ['sinter', 'sinter', 'mineral'];
@@ -729,6 +800,8 @@ export function crearJuegoHorno({ contenedor, etiqueta, linea, avisar, tocar, so
       colada.muestra();
       irA('portada');
       arrancar();
+      // con las animaciones en pausa no se mueve más, y no puede quedar a medio colar
+      if (jugaba) for (let i = 0; i < 120; i++) avanzar(0.05);
     },
     tolvas: patio.ponerTolvas,
     pesar: (m, kg) => { if (fase === 'preparar') { ultima = m; patio.quien(m).pesar(m, kg); } },
@@ -764,13 +837,14 @@ export function crearJuegoHorno({ contenedor, etiqueta, linea, avisar, tocar, so
       k = 0;
       u = 0.7;
       nivel = 0.1;
-      helado = estado === 'helado';
-      calorMeta = CALOR[estado];
+      sanar();
+      enfriar(estado);
       patio.soltarTodo();
       irA('cargar');
       arrancar();
       contar(true);
     },
+    enfriar,
     perforar,
     tapar,
     prisa: (x) => { apuro = Math.max(1, Math.round(x)); },

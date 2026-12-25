@@ -26,6 +26,9 @@ const REGLAS = {
     ['El azufre se reparte', 'Una escoria básica y caliente retiene decenas de veces más azufre que el arrabio. El juego calcula el equilibrio con la basicidad óptica de la escoria, la temperatura y el carbono del metal, y toma el 22 %, porque en planta no hay tiempo de llegar más lejos.', '[S] = S total / (arrabio + L · escoria)'],
     ['El calor manda en el silicio', 'Una carga normal pide unos 480 kg de coque por tonelada. Son 2 kg más por cada 10 de escoria, unos 30 más por cada 100 de caliza cruda y 11 menos por cada 100 °C de viento. Si sobra calor, parte de la sílice se reduce y el silicio entra al arrabio.', 'SiO₂ + 2 C → [Si] + 2 CO'],
     ['El carbono llega casi hasta saturarse', 'El arrabio gotea sobre coque, así que disuelve todo el carbono que puede. Cuánto cabe depende de la temperatura y de los demás elementos.', '%C = 1.30 + 0.00257 T − 0.31 %Si − 0.33 %P + 0.027 %Mn'],
+    ['El calor también se cuenta', 'Lo ponen el coque que arde frente a las toberas y el viento caliente. Se gasta en fundir el arrabio y la escoria, en el gas que sale por arriba, en las paredes y en la reducción directa, la que hace el carbono del coque. El gas se encarga de cerca del 70 % de la reducción y hasta suelta un poco de calor. Con mucha escoria y poco coque no alcanza, y el horno se enfría.', 'FeO + CO → Fe + CO₂,  FeO + C → Fe + CO'],
+    ['Ellingham dice qué se puede reducir', 'La energía libre de cada óxido depende de la temperatura, y el carbono les quita el oxígeno a los que quedan por encima de su línea. Al hierro puede desde unos 720 °C y al manganeso desde 1410. El silicio pide cerca de 1660, así que solo entra una parte. La cal, la magnesia y la alúmina quedan muy abajo y van completas a la escoria.', 'ΔG° = ΔH° − T ΔS°'],
+    ['La reducibilidad dice qué tan fácil', 'Es la parte de su oxígeno que el gas alcanza a quitarle a un mineral en un ensayo de tres horas a 900 °C: 65.6 % al sínter, 66.5 a los pellets y 58.2 al mineral en trozos. Lo que el gas no quita le toca al carbono, que gasta calor. Por cada punto por debajo del sínter, el juego cobra 3 kg de coque por tonelada.', 'R = O quitado / O que tenía'],
   ],
   en: [
     ['What goes in must come out', 'Each element is tracked on its own. Nearly all the iron goes to the hot metal (over 99%), the lime, alumina and magnesia go entirely to the slag and the phosphorus stays with the metal. What comes out always adds up to what went in.', 'Σ in = hot metal + slag + gas'],
@@ -33,6 +36,9 @@ const REGLAS = {
     ['Sulfur is shared out', 'A hot, basic slag holds dozens of times more sulfur than the iron does. The game works out the equilibrium from the optical basicity of the slag, the temperature and the carbon in the metal, and takes 22% of it, because a real furnace has no time to get further.', '[S] = total S / (hot metal + L · slag)'],
     ['Heat controls silicon', 'A normal charge needs about 480 kg of coke per tonne. That is 2 kg more for every 10 of slag, about 30 more for every 100 of raw limestone and 11 less for every 100 °C of blast. If there is heat to spare, part of the silica is reduced and silicon enters the iron.', 'SiO₂ + 2 C → [Si] + 2 CO'],
     ['Carbon gets close to saturation', 'The iron drips over coke, so it dissolves as much carbon as it can. How much fits depends on the temperature and the other elements.', '%C = 1.30 + 0.00257 T − 0.31 %Si − 0.33 %P + 0.027 %Mn'],
+    ['Heat is counted too', 'It comes from the coke burning at the tuyeres and from the hot blast. It goes into melting the iron and the slag, into the gas leaving at the top, into the walls and into direct reduction, the part done by the carbon in the coke. The gas does about 70% of the reduction and even gives off a little heat. With a lot of slag and little coke it falls short, and the furnace cools down.', 'FeO + CO → Fe + CO₂,  FeO + C → Fe + CO'],
+    ['Ellingham tells what can be reduced', 'The free energy of each oxide depends on the temperature, and carbon takes the oxygen from those that lie above its own line. It can reduce iron from about 720 °C and manganese from 1410. Silicon needs close to 1660, so only part of it goes in. Lime, magnesia and alumina lie far below and go entirely to the slag.', 'ΔG° = ΔH° − T ΔS°'],
+    ['Reducibility tells how easily', 'It is the share of its oxygen that the gas can remove from an ore in a three-hour test at 900 °C: 65.6% for sinter, 66.5 for pellets and 58.2 for lump ore. What the gas leaves behind falls to the carbon, which takes heat. For every point below sinter the game charges 3 kg of coke per tonne.', 'R = O removed / O it had'],
   ],
 } as const;
 
@@ -116,18 +122,20 @@ const AltoHorno: Vista = ({ lang }) => {
                 <p className="mt-2.5 font-mono text-[13px] text-[#ffc98f]">{f}</p>
               </div>
             ))}
-            <div className="border-l-2 border-[#ff9d45] pl-5">
+            <div className="border-l-2 border-[#ff9d45] pl-5 md:col-span-2">
               <h3 className="text-lg font-semibold">{es ? 'Hasta dónde llega' : 'How far it goes'}</h3>
-              <p className="mt-1.5 text-[15.5px] leading-relaxed text-gray-300">
-                {es
-                  ? 'Es un modelo para aprender. La masa cierra exacta, y las reglas de calor y de azufre son aproximaciones publicadas. Los tamaños de la carga se ven en cada tolva, pero no entran en las cuentas. La escoria de este horno tiene su propia boca, como en los de antes; en los de hoy sale por la misma piquera y se separa en el canal, porque flota sobre el arrabio. Para operar un horno hacen falta los análisis de cada lote y el balance térmico completo.'
-                  : 'It is a model for learning. The mass balance closes exactly, and the heat and sulfur rules are published approximations. The burden sizes are shown at each bin, but they are left out of the sums. The slag in this furnace has its own notch, as in older ones; in today’s furnaces it leaves through the same taphole and is separated in the trough, because it floats on the iron. Running a real furnace takes the analysis of every lot and a full heat balance.'}
-              </p>
-              <p className="mt-3 text-[15.5px] leading-relaxed text-gray-300">
-                {es
-                  ? <>Una prueba: <a className="text-brand hover:underline" href={FUENTES.harvey.url} target="_blank" rel="noopener noreferrer">Harvey (2020)</a> publica un balance con 1120 kg de sínter, 352 de pellets, 125 de mineral, 355 de coque y 152 de carbón, y reporta 1000 kg de arrabio y 308 de escoria. Con esa carga, el modelo da {num(CASO.arrabio.kg)} y {num(CASO.escoria.kg)}.</>
-                  : <>A check: <a className="text-brand hover:underline" href={FUENTES.harvey.url} target="_blank" rel="noopener noreferrer">Harvey (2020)</a> publishes a balance with 1120 kg of sinter, 352 of pellets, 125 of lump ore, 355 of coke and 152 of coal, and reports 1000 kg of hot metal and 308 of slag. With that charge, the model gives {num(CASO.arrabio.kg)} and {num(CASO.escoria.kg)}.</>}
-              </p>
+              <div className="mt-1.5 grid gap-x-14 gap-y-3 text-[15.5px] leading-relaxed text-gray-300 md:grid-cols-2">
+                <p>
+                  {es
+                    ? 'Es un modelo para aprender. La masa cierra exacta, y las reglas de calor y de azufre son aproximaciones publicadas. Los tamaños de la carga se ven en cada tolva, pero no entran en las cuentas. La escoria de este horno tiene su propia boca, como en los de antes; en los de hoy sale por la misma piquera y se separa en el canal, porque flota sobre el arrabio. Perforar tarde también tapa y quema toberas en la planta, pero los 5 kg de coque por tonelada que aquí cuesta cada una son una regla del juego. El balance de calor está armado con datos publicados y es de todo el horno; para operarlo se hace por zonas y con los análisis de cada lote.'
+                    : 'It is a model for learning. The mass balance closes exactly, and the heat and sulfur rules are published approximations. The burden sizes are shown at each bin, but they are left out of the sums. The slag in this furnace has its own notch, as in older ones; in today’s furnaces it leaves through the same taphole and is separated in the trough, because it floats on the iron. Drilling late blocks and burns tuyeres in a real plant too, but the 5 kg of coke per tonne each one costs here is a rule of the game. The heat balance is put together from published data and covers the whole furnace; in a working furnace it is done zone by zone, with the analysis of every lot.'}
+                </p>
+                <p>
+                  {es
+                    ? <>Una prueba: <a className="text-brand hover:underline" href={FUENTES.harvey.url} target="_blank" rel="noopener noreferrer">Harvey (2020)</a> publica un balance con 1120 kg de sínter, 352 de pellets, 125 de mineral, 355 de coque y 152 de carbón, y reporta 1000 kg de arrabio y 308 de escoria. Con esa carga, el modelo da {num(CASO.arrabio.kg)} y {num(CASO.escoria.kg)}.</>
+                    : <>A check: <a className="text-brand hover:underline" href={FUENTES.harvey.url} target="_blank" rel="noopener noreferrer">Harvey (2020)</a> publishes a balance with 1120 kg of sinter, 352 of pellets, 125 of lump ore, 355 of coke and 152 of coal, and reports 1000 kg of hot metal and 308 of slag. With that charge, the model gives {num(CASO.arrabio.kg)} and {num(CASO.escoria.kg)}.</>}
+                </p>
+              </div>
             </div>
           </div>
         </section>

@@ -34,6 +34,19 @@ export const FUENTES = {
   geyer: { quien: 'Geyer, P. G. y Halifa, Z.', titulo: 'Blast furnace tapping practice at ArcelorMittal South Africa, Vanderbijlpark Works', anio: '2014', url: 'https://www.saimm.co.za/Conferences/FurnaceTapping/097-Geyer.pdf' },
   nelson: { quien: 'Nelson, L. R. y Hundermark, R. J.', titulo: '‘The tap-hole’: key to furnace performance', anio: '2014', url: 'https://www.saimm.co.za/Conferences/FurnaceTapping/001-Nelson.pdf' },
   he: { quien: 'He, Q. et al.', titulo: 'Cold Model Study of Blast Gas Discharge from the Taphole during the Blast Furnace Hearth Drainage', anio: '2012', url: 'https://doi.org/10.2355/isijinternational.52.774' },
+  kamijo: { quien: 'Kamijo, C. et al.', titulo: 'Development of Technology for Reduction of CO₂ Emission from Blast Furnace Using 12 m³ Experimental Blast Furnace, Nippon Steel Technical Report 127', anio: '2022', url: 'https://www.nipponsteel.com/en/tech/report/pdf/127-06.pdf' },
+  bailera: { quien: 'Bailera, M., Nakagaki, T. y Kataoka, R.', titulo: 'Revisiting the Rist diagram for predicting operating conditions in blast furnaces with multiple injections', anio: '2021', url: 'https://doi.org/10.12688/openreseurope.14275.1' },
+  babich: { quien: 'Babich, A. et al.', titulo: 'Choice of technological regimes of a blast furnace operation with injection of hot reducing gases', anio: '2002', url: 'https://doi.org/10.3989/revmetalm.2002.v38.i4.411' },
+  chase: { quien: 'Chase, M. W.', titulo: 'NIST-JANAF Thermochemical Tables, NIST Chemistry WebBook', anio: '1998', url: 'https://webbook.nist.gov/cgi/cbook.cgi?ID=C7439896&Units=SI&Mask=2' },
+  sasaki: { quien: 'Sasaki, M. et al.', titulo: 'Formation and Melt-down of Softening-Melting Zone in Blast Furnace', anio: '1977', url: 'https://doi.org/10.2355/isijinternational1966.17.391' },
+  higuchi: { quien: 'Higuchi, K. et al.', titulo: 'Quality Improvement of Sintered Ore in Relation to Blast Furnace Operation, Nippon Steel Technical Report 94', anio: '2006', url: 'https://www.nipponsteel.com/en/tech/report/nsc/pdf/n9406.pdf' },
+  adedeji: { quien: 'Adedeji, F. A. y Sale, F. R.', titulo: 'Characterization and reducibility of Itakpe and Agbaja (Nigerian) iron ores', anio: '1984', url: 'https://doi.org/10.1180/claymin.1984.019.5.12' },
+  ellingham: { quien: 'Ellingham, H. J. T.', titulo: 'Reducibility of oxides and sulphides in metallurgical processes', anio: '1944', url: 'https://doi.org/10.1002/jctb.5000630501' },
+  janaf: { quien: 'NIST', titulo: 'JANAF Thermochemical Tables: C-093, C-095, Fe-001, Mn-001, O-037, O-095, Al-096, Mg-008 y Ca-027', anio: '1998', url: 'https://janaf.nist.gov/', en: 'JANAF Thermochemical Tables: C-093, C-095, Fe-001, Mn-001, O-037, O-095, Al-096, Mg-008 and Ca-027' },
+  jacob: { quien: 'Jacob, K. T., Kumar, A. y Waseda, Y.', titulo: 'Gibbs Energy of Formation of MnO: Measurement and Assessment', anio: '2008', url: 'https://doi.org/10.1007/s11669-008-9280-5' },
+  kaymak: { quien: 'Kaymak, Y. et al.', titulo: 'Simulation of Slag/Gas and Slag/Iron Interface Tilting in Blast Furnace Hearth during Slag Tapping', anio: '2017', url: 'https://www.comsol.com/paper/simulation-of-slag-gas-and-slag-iron-interface-tilting-in-blast-furnace-hearth-d-49851' },
+  matsunaga: { quien: 'Matsunaga, R. et al.', titulo: 'Effect of accumulation of molten slag and iron at blast furnace hearth on gas pressure drop', anio: '2025', url: 'https://doi.org/10.2355/isijinternational.ISIJINT-2025-202' },
+  haas: { quien: 'De Haas, H. et al.', titulo: 'Method and apparatus for preventing fume production when transporting molten metal from a metallurgical vessel to casting vessels, US 5,246,485', anio: '1993', url: 'https://patents.google.com/patent/US5246485A/en' },
   sahin: { quien: 'Şahin, A. y Morari, M.', titulo: 'Optimizing Control of Hot Blast Stoves in Staggered Parallel Operation', anio: '2008', url: 'https://doi.org/10.3182/20080706-5-KR-1001.00337' },
 } satisfies Record<string, Fuente>;
 export type IdFuente = keyof typeof FUENTES;
@@ -54,6 +67,16 @@ export const USOS: { es: string; en: string; de: IdFuente[] }[] = [
   { es: 'Viscosidad y magnesia de la escoria', en: 'Slag viscosity and magnesia', de: ['chen', 'shen'] },
   { es: 'Carbono de saturación', en: 'Carbon saturation', de: ['schrama'] },
   { es: 'Temperatura de llama', en: 'Flame temperature', de: ['mousa'] },
-  { es: 'Perforar y tapar la piquera', en: 'Drilling and plugging the taphole', de: ['gozeling', 'geyer', 'nelson', 'he'] },
+  {
+    es: 'Balance de energía y reducción directa e indirecta (el calor del arrabio está estimado)', en: 'Energy balance, direct and indirect reduction (the heat in the hot metal is estimated)',
+    de: ['kamijo', 'bailera', 'babich', 'mousa', 'carpenter', 'chase'],
+  },
+  {
+    es: 'Reducibilidad de cada mineral y el coque que cuesta (la del oolítico es supuesta)', en: 'Reducibility of each ore and the coke it costs (the oolitic value is assumed)',
+    de: ['sasaki', 'higuchi', 'adedeji', 'bhagat'],
+  },
+  { es: 'Diagrama de Ellingham, con óxidos puros y gases a 1 atm', en: 'Ellingham diagram, for pure oxides and gases at 1 atm', de: ['ellingham', 'janaf', 'jacob'] },
+  { es: 'Perforar y tapar la piquera, y lo que pasa si se hace tarde', en: 'Drilling and plugging the taphole, and what happens when it is done late', de: ['gozeling', 'geyer', 'nelson', 'he', 'kaymak', 'matsunaga'] },
+  { es: 'Canal basculante y cucharas', en: 'Tilting runner and ladles', de: ['bref', 'haas'] },
   { es: 'Las cuatro estufas y sus turnos', en: 'The four stoves and their shifts', de: ['bref', 'sahin'] },
 ];

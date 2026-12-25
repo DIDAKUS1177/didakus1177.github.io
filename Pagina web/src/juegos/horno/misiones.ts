@@ -1,6 +1,6 @@
 // Las misiones del alto horno: con qué se empieza, qué se puede mover y qué hay que lograr.
 // Cada una enseña una cosa. Las metas marcadas como `extra` dan las otras dos estrellas.
-import { CARGAS, VACIA, VIENTO, type MaterialId, type Receta, type Resultado, type Viento } from './balance';
+import { calcular, CARGAS, VACIA, VIENTO, type MaterialId, type Receta, type Resultado, type Viento } from './balance';
 import type { Cierre } from './tiempos';
 
 type Texto = { es: string; en: string };
@@ -14,8 +14,16 @@ export type Meta = {
   unidad?: string;
   extra?: boolean;
 };
-/** Lo que se sabe de la colada además del balance: cuándo se abrió, cuándo se tapó y qué parte del líquido salió. */
-export type Colada = { receta: Receta; abierta: Cierre; tapada: Cierre; salio: number };
+/** Lo que se sabe de la colada además del balance: cuándo se abrió, cuándo se tapó y lo que costó hacerlo tarde. */
+export type Colada = {
+  receta: Receta; abierta: Cierre; tapada: Cierre;
+  /** Qué parte del líquido salió, de 0 a 1. */
+  salio: number;
+  /** Las toberas que alcanzó a tapar la escoria, y si una se quemó. */
+  toberas: number; quemada: boolean;
+  /** Nadie la tapó. */
+  sola: boolean;
+};
 
 export type Mision = {
   id: string;
@@ -208,10 +216,21 @@ export const cumple = (m: Meta, v: number) => {
   const r = Number(v.toFixed(m.decimales));       // se juzga con lo que se ve escrito
   return (m.min === undefined || r >= m.min) && (m.max === undefined || r <= m.max);
 };
-/** 0 si falta alguna meta; 1 por cumplirlas y una más por cada extra. */
-export const estrellas = (m: Mision, r: Resultado, c: Colada) => {
-  const bien = m.metas.map((x) => ({ extra: x.extra, si: cumple(x, x.valor(r, c)) }));
-  if (r.estado === 'helado') return 0;            // un crisol helado no cuela, por buena que sea la cuenta
-  if (bien.some((b) => !b.extra && !b.si)) return 0;
-  return 1 + bien.filter((b) => b.extra && b.si).length;
-};
+/**
+ * Las estrellas de la colada: 1 por cumplir las metas y una más por cada extra. Trabajar tarde nunca
+ * puede salir mejor que hacerlo a tiempo; si por eso da menos de lo que dicen las metas, va el motivo.
+ */
+export function premio(m: Mision, r: Resultado, c: Colada, viento: Viento): { n: number; motivo?: 'quemada' | 'enfriada' | 'tarde' } {
+  const suma = (x: Resultado) => {
+    const bien = m.metas.map((y) => ({ extra: y.extra, si: cumple(y, y.valor(x, c)) }));
+    return bien.some((b) => !b.extra && !b.si) ? 0 : 1 + bien.filter((b) => b.extra && b.si).length;
+  };
+  if (r.estado === 'helado' || !m.metas.length) return { n: 0 };
+  // con una tobera quemada hay que parar el horno: por buena que sea la cuenta, no vale
+  if (c.quemada) return { n: 0, motivo: 'quemada' };
+  const n = suma(r);
+  // las toberas tapadas enfrían: a una carga con calor de más no la puede salvar perforar tarde
+  if (n && c.toberas && !suma(calcular(c.receta, viento)!)) return { n: 0, motivo: 'enfriada' };
+  if (n > 2 && (c.abierta === 'tarde' || c.tapada === 'tarde')) return { n: 2, motivo: 'tarde' };
+  return { n };
+}

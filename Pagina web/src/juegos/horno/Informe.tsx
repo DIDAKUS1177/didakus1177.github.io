@@ -3,9 +3,11 @@
 import { ArrowRight, Check, Info, RotateCcw, TriangleAlert } from 'lucide-react';
 import { porciento } from '../../cifra';
 import type { Idioma } from '../../rutas';
+import BalanceEnergia from './BalanceEnergia';
 import { CARGAS, type EnArrabio, type EnEscoria, type Receta, type Resultado, type Viento } from './balance';
 import { explicar } from './consejos';
-import { estrellas, type Colada, type Mision } from './misiones';
+import DiagramaEllingham from './DiagramaEllingham';
+import { premio, type Colada, type Mision } from './misiones';
 import { Boton, Estrellas, Metas, num } from './piezas';
 
 const ARRABIO: { e: EnArrabio; es: string; en: string; min: number; max: number; tipico: [number, number]; d: number }[] = [
@@ -31,17 +33,41 @@ const REPARTO: { e: keyof Resultado['reparto']; es: string; en: string }[] = [
 ];
 const DESTINO = { arrabio: '#ff9d45', escoria: '#8c9bb5', gas: '#4aa8d8' } as const;
 
+/** Cuando la colada da menos estrellas de las que dicen sus metas. */
+const PORQUE_MENOS: Record<'quemada' | 'enfriada' | 'tarde', (c: Colada) => { es: string; en: string }> = {
+  quemada: () => ({
+    es: 'Hay que parar el horno para cambiar la tobera, así que esta colada no da estrellas.',
+    en: 'The furnace has to stop to replace the tuyere, so this cast earns no stars.',
+  }),
+  enfriada: () => ({
+    es: 'Cumplió porque las toberas tapadas le quitaron calor. Con la piquera a tiempo esta carga no llega, así que no da estrellas.',
+    en: 'It met the goals because the blocked tuyeres took heat away. With the taphole opened on time this charge falls short, so it earns no stars.',
+  }),
+  tarde: (c) => {
+    const que = [
+      ...(c.abierta === 'tarde' ? [{ es: 'perforaste tarde', en: 'you drilled late' }] : []),
+      ...(c.tapada === 'tarde' ? [c.sola ? { es: 'nadie tapó la piquera', en: 'nobody plugged the taphole' } : { es: 'tapaste tarde', en: 'you plugged late' }] : []),
+    ];
+    const frase = (x: string) => x[0].toUpperCase() + x.slice(1);
+    return {
+      es: `${frase(que.map((x) => x.es).join(' y '))}, así que esta colada da dos estrellas como mucho.`,
+      en: `${frase(que.map((x) => x.en).join(' and '))}, so this cast earns two stars at most.`,
+    };
+  },
+};
+
 export default function Informe({ lang, mision, r, receta, viento, colada, intento, hayOtra, onAjustar, onSeguir }: {
   lang: Idioma; mision: Mision; r: Resultado; receta: Receta; viento: Viento; colada: Colada; intento: number;
   hayOtra: boolean; onAjustar: () => void; onSeguir: () => void;
 }) {
   const es = lang === 'es';
-  const n = estrellas(mision, r, colada);
+  const { n, motivo } = premio(mision, r, colada, viento);
   const libre = mision.metas.length === 0;
   const frases = explicar(r, receta, viento, colada);
   const helado = r.estado === 'helado';
   const toneladas = (kg: number) => num((kg * CARGAS * (helado ? 1 : colada.salio)) / 1000, 1);
-  const titulo = helado ? (es ? 'El horno se heló' : 'The furnace froze') : libre
+  const calor = <div className="mt-6"><BalanceEnergia lang={lang} r={r} receta={receta} viento={viento} /></div>;
+  const titulo = helado ? (es ? 'El horno se heló' : 'The furnace froze') : colada.quemada ? (es ? 'Se quemó una tobera' : 'A tuyere burned') : libre
     ? (es ? 'Así salió la colada' : 'Here is your cast')
     : n > 0 ? (es ? '¡Buena colada!' : 'Good cast!') : (es ? 'Todavía no' : 'Not yet');
 
@@ -56,6 +82,8 @@ export default function Informe({ lang, mision, r, receta, viento, colada, inten
           {!libre && <Estrellas n={n} grande />}
         </div>
         {!libre && <div className="mt-4"><Metas metas={mision.metas} lang={lang} r={r} colada={colada} /></div>}
+        {motivo && <p className="mt-3 text-[13px] leading-relaxed text-[#ffb15c]">{PORQUE_MENOS[motivo](colada)[lang]}</p>}
+        {helado && calor}
 
         <section className="mt-6">
           <h4 className="flex items-baseline justify-between text-[15px] font-semibold">
@@ -107,6 +135,8 @@ export default function Informe({ lang, mision, r, receta, viento, colada, inten
           </dl>
         </section>
 
+        {!helado && calor}
+
         <section className="mt-6">
           <h4 className="text-[15px] font-semibold">{es ? 'A dónde se fue cada elemento' : 'Where each element went'}</h4>
           <p className="mt-1.5 flex gap-4 text-[12px] text-gray-300">
@@ -148,6 +178,8 @@ export default function Informe({ lang, mision, r, receta, viento, colada, inten
             {es ? ', contando la combustión de todo el gas.' : ', counting the combustion of all the gas.'}
           </p>
         </section>
+
+        <div className="mt-6"><DiagramaEllingham lang={lang} r={r} /></div>
       </div>
 
       <div className="flex gap-2 border-t border-white/12 px-4 pb-[max(0.9rem,env(safe-area-inset-bottom))] pt-3.5 sm:px-5">

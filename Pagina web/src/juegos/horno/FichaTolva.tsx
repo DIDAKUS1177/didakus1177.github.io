@@ -1,9 +1,9 @@
 // La granulometría: la ficha de una tolva y el resumen de lo que lleva un skip.
 import { ArrowUpFromLine, X } from 'lucide-react';
 import { cifraCorta, porciento } from '../../cifra';
-import { firma } from '../../Referencia';
+import { firma, type Fuente } from '../../Referencia';
 import type { Idioma } from '../../rutas';
-import type { MaterialId } from './balance';
+import { REDUCIBILIDAD, type Ferroso, type MaterialId } from './balance';
 import { FUENTES } from './fuentes';
 import { FICHAS_MATERIAL } from './materiales';
 import { Boton, VIDRIO, num } from './piezas';
@@ -130,6 +130,8 @@ export function FichaTolva({ lang, m, sobre, onSobre, onCerrar, onSubir }: {
     t.corte && { que: `${es ? 'Por debajo de' : 'Under'} ${mm(t.corte)} mm`, cuanto: parte(pasa(m, t.corte), lang) },
   ].filter((d) => !!d);
   const fuente = FUENTES[t.de];
+  const reduce = m in REDUCIBILIDAD ? REDUCIBILIDAD[m as Ferroso] : null;
+  const enlace = (f: Fuente) => <a href={f.url} target="_blank" rel="noopener noreferrer" className="underline decoration-white/25 underline-offset-2 transition-colors hover:text-gray-200">{firma(f, lang).slice(0, -1)}</a>;
   return (
     <aside
       data-tapa="izq"
@@ -154,8 +156,18 @@ export function FichaTolva({ lang, m, sobre, onSobre, onCerrar, onSubir }: {
           </dl>
         )}
         <p className="mt-2.5 text-[13px] leading-relaxed text-gray-300">{t.porque[lang]}</p>
+        {reduce !== null && (
+          <div className="mt-2.5 border-t border-white/10 pt-2.5">
+            <h3 className="flex items-baseline justify-between text-[15px] font-semibold">{es ? 'Reducibilidad' : 'Reducibility'} <span className="tabular-nums">{num(reduce, 1)}{porciento(lang)}</span></h3>
+            <p className="mt-0.5 text-[13px] leading-relaxed text-gray-300">
+              {es ? 'De su oxígeno, lo que alcanza a quitarle el gas en tres horas a 900 °C.' : 'The share of its oxygen that the gas can remove in three hours at 900 °C.'}
+              {m === 'oolitico' && (es ? ' Es supuesta: no encontré un ensayo publicado del de Paz de Río.' : ' It is assumed: I found no published test of the Paz de Río ore.')}
+            </p>
+          </div>
+        )}
         <p className="mt-2 text-[11.5px] text-gray-400">
-          {es ? 'Tamaños según' : 'Sizes from'} <a href={'url' in fuente ? fuente.url : undefined} target="_blank" rel="noopener noreferrer" className="underline decoration-white/25 underline-offset-2 transition-colors hover:text-gray-200">{firma(fuente, lang).slice(0, -1)}</a>
+          {es ? 'Tamaños según' : 'Sizes from'} {enlace(fuente)}
+          {reduce !== null && m !== 'oolitico' && <>{es ? '; reducibilidad según' : '; reducibility from'} {enlace(FUENTES.sasaki)}</>}
         </p>
       </div>
       <Boton onClick={onSubir} className="mt-3.5 w-full shrink-0"><ArrowUpFromLine size={16} /> {es ? 'Ver cómo sube' : 'Watch it go up'}</Boton>
